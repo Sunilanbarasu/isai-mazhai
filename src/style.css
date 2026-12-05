@@ -1397,3 +1397,18 @@ button,a,input,select{touch-action:manipulation}
     justify-content: center !important;
   }
 }
+
+/* ISAI MOBILE CREATE PLAYLIST FIX */
+@media (max-width: 860px) {
+  .sidebar .newplaylist {
+    display: flex !important;
+    width: 100% !important;
+    min-height: 42px !important;
+    flex-shrink: 0 !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    margin: 8px 0 !important;
+    padding: 10px 12px !important;
+    white-space: nowrap !important;
+  }
+}
