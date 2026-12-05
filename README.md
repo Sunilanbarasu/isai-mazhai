@@ -1,17 +1,16 @@
 # Isai Mazhai (இசை மழை)
 
-React + Vite PWA music library using Supabase Email/Password Auth, Postgres tables, and a private `music` Storage bucket.
+React + Vite PWA music library using Supabase Auth, Postgres tables, and a private `music` Storage bucket.
 
 ## Requirements
 - Node.js 20.19+ or 22.12+
-- A Supabase project with the `folders`, `songs`, `playlists` tables and private `music` bucket configured.
-- Supabase Email provider enabled; Phone provider is not required.
+- Supabase project with `folders`, `songs`, `playlists` tables and a private `music` bucket.
+- Supabase Auth provider enabled.
 
 ## Configure
 1. Copy `.env.example` to `.env.local`.
-2. Set `VITE_SUPABASE_URL` to the Supabase Project URL.
-3. Set `VITE_SUPABASE_ANON_KEY` to the Supabase publishable key (never use a service-role/secret key in a browser app).
-4. Ensure Supabase Auth Site URL and Redirect URLs include your local URL (`http://localhost:5173`) and deployed Vercel URL.
+2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable key only; never put a service-role key in the browser).
+3. Configure Supabase Auth Site URL and Redirect URLs for local and deployed URLs.
 
 ## Run locally (PowerShell)
 ```powershell
@@ -27,19 +26,54 @@ Open the URL printed by Vite, normally http://localhost:5173.
 npm run build
 npm run preview
 ```
-Vercel settings: Framework Preset `Vite`, Build Command `npm run build`, Output Directory `dist`. Add the same two VITE_ variables in Vercel Project Settings → Environment Variables, then redeploy.
+Vercel: Framework Preset `Vite`, Build Command `npm run build`, Output Directory `dist`. Add the two `VITE_` variables in project settings.
 
-## Current implemented scope
-- Email/password sign up and sign in, sign out, password reset request.
-- Upload individual audio files and ZIP archives (MP3, M4A, AAC, WAV, FLAC, OGG, OPUS) to the private `music` bucket.
-- Cloud song list, signed-URL playback, favourites, delete, create folders, create playlist records, and search.
-- Installable PWA shell.
+## Existing app functionality
+- Google OAuth sign-in; email/password auth helpers are present in source.
+- Individual audio upload and ZIP extraction/import.
+- Cloud song list, signed-URL playback, favourites, delete, folder creation, playlist creation and search.
+- PWA shell/service-worker registration.
 
-## Important limitations / launch checks
-- This is a source project, not a deployed app. Test `npm install` and `npm run build` locally before deploying.
-- Supabase default email delivery is restricted; configure custom SMTP before public launch and test confirmation/reset links.
-- Existing schema uses `song_ids` arrays for playlists; this UI creates playlist records but does not yet provide add/remove-song membership controls.
-- Folder creation is implemented; moving songs between folders and folder rename/delete are not implemented in this build.
-- Browser audio playback and PWA shell are implemented, but reliable background playback and complete offline audio caching are not guaranteed.
-- Supabase project global upload-size limit can be lower than the bucket's 250 MB setting. ZIP import uploads extracted audio files individually; each file must respect the project limit.
-- Storage policies must permit authenticated users to access only objects under their own user UUID prefix. Do not make the bucket public.
+## Staged upgrade scope
+
+The upgrade is being developed on branch `feature/isai-mazhai-staged-upgrade`; the `main` branch is not overwritten.
+
+### Stage 0 — data-safe foundation
+- Additive SQL migration for soft-delete timestamps, song metadata, cover art, mood tags, lyrics, notes, play statistics, playlist descriptions/covers/share tokens, smart-folder metadata, private notes, listening history, settings and backup manifests.
+- New tables have user-scoped Row Level Security policies.
+- Existing song rows, playlist rows and Storage objects are not deleted or rewritten.
+
+Apply the migration from Supabase Dashboard → SQL Editor using:
+`supabase/migrations/202612050001_isai_mazhai_upgrade_foundation.sql`.
+
+### Stage 1 — library and playlist workflows
+Playlist rename/delete, playlist filtering and membership management, soft-delete/restore, metadata editing/extraction, notes, smart folders, duplicate review, moods/tags, sorting, multi-select, playlist QR and secure sharing.
+
+### Stage 2 — player
+Seeking and time display, volume/mute, repeat, shuffle, queue, play-next, lyrics, keyboard controls, playback speed, equalizer/bass boost, A–B repeat, sleep fade, crossfade/gapless playback and visualizer.
+
+### Stage 3 — discovery and insights
+Recently played, most played, listening diary, Smart DJ, Daily Mix, similar-song suggestions, voice search and year-end Wrapped.
+
+### Stage 4 — uploads and offline
+Per-file upload progress/retry, storage meter, offline audio cache, playlist download management and library export.
+
+### Stage 5 — cloud and device continuity
+Cross-device library/settings sync and metadata backup/restore. Audio file backup depends on available Storage capacity and user permissions.
+
+### Stage 6 — finish and verification
+Responsive UI, theme settings, profile/statistics, accessibility, browser compatibility and production build checks.
+
+## Important implementation constraints
+- Playlist deletion must never delete its songs.
+- Song deletion is soft-delete first; permanent Storage removal is a separate explicit action.
+- Duplicate cleanup must be review-and-confirm, never automatic destructive deletion.
+- Browser offline storage is subject to device quota and browser eviction.
+- Voice recognition, Web Audio processing and gapless/crossfade support vary by browser and audio format.
+- Shared playlist links must use unguessable tokens and must not expose private audio Storage paths.
+- Wrapped reports can only include listening data collected after tracking is enabled.
+- Supabase Storage policies must restrict each authenticated user to their own UUID-prefixed objects. Keep the bucket private.
+- The project must be tested with `npm run build` before deploying.
+
+## Migration safety
+The foundation migration is additive and can be applied before the UI stages. Take a Supabase backup before applying it. If a SQL statement fails, stop and share the error rather than applying partial manual changes.
