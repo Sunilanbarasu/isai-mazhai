@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
+<path id="d" d="M0,-22 L14.5,2 A16,16 0 1 1 -14.5,2 Z"/>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#g)"/>
+<g fill="#bff3ff">
+<use href="#d" xlink:href="#d" transform="translate(120 200)"/>
+<use href="#d" xlink:href="#d" transform="translate(165 125)"/>
+<use href="#d" xlink:href="#d" transform="translate(440 115)"/>
+<use href="#d" xlink:href="#d" transform="translate(420 205) scale(.85)"/>
+</g>
+<g fill="#ffffff">
+<ellipse cx="190" cy="350" rx="48" ry="36" transform="rotate(-20 190 350)"/>
+<ellipse cx="330" cy="320" rx="48" ry="36" transform="rotate(-20 330 320)"/>
+<rect x="226" y="170" width="16" height="180"/>
+<rect x="366" y="140" width="16" height="180"/>
+<polygon points="226,170 382,140 382,196 226,226"/>
+</g>
+</svg>

@@ -4,3 +4,15 @@ dist
 .env.local
 .env.*.local
 .DS_Store
+
+# --- isai-mazhai extras ---
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.bak*
+*.bak_*
+style_dump.txt
+getNextTransitionSong_OLD.txt
+.vercel

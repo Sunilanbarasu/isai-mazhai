@@ -1,0 +1,822 @@
+﻿import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {createClient} from '@supabase/supabase-js';
+import JSZip from 'jszip';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  Cloud, CloudUpload, Heart, LogOut, Music2, Pause, Play, Plus,
+  Search, SkipBack, SkipForward, Trash2, Upload, X, Pencil,
+  RotateCcw, MoreHorizontal, ListMusic, Clock, ArrowUpDown,
+  FileEdit, Trash
+} from 'lucide-react';
+import './style.css';
+
+const env = import.meta.env;
+const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
+  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
+  : null;
+
+const audioTypes = new Set(['mp3','m4a','aac','wav','flac','ogg','opus']);
+const extOf = n => (n.split('.').pop() || '').toLowerCase();
+const titleOf = n => n.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
+
+function App(){
+  const [session,setSession]=useState(null);
+  const [email,setEmail]=useState('');
+  const [password,setPassword]=useState('');
+  const [authMode,setAuthMode]=useState('signin');
+  const [notice,setNotice]=useState('');
+  const [songs,setSongs]=useState([]);
+  const [folders,setFolders]=useState([]);
+  const [playlists,setPlaylists]=useState([]);
+  const [folder,setFolder]=useState('all');
+  const [search,setSearch]=useState('');
+  const [sort,setSort]=useState('newest');
+  const [current,setCurrent]=useState(null);
+  const [playing,setPlaying]=useState(false);
+  const [url,setUrl]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [playlistName,setPlaylistName]=useState('');
+  const [dialog,setDialog]=useState(null);
+  const [dialogText,setDialogText]=useState('');
+  const [selectedSong,setSelectedSong]=useState(null);
+  const [editTitle,setEditTitle]=useState('');
+  const [editArtist,setEditArtist]=useState('');
+  const [editAlbum,setEditAlbum]=useState('');
+  const [editNotes,setEditNotes]=useState('');
+  const [editLyrics,setEditLyrics]=useState('');
+  const [recentIds,setRecentIds]=useState([]);
+  const [diaryEntries,setDiaryEntries]=useState([]);
+  const [diaryText,setDiaryText]=useState('');
+  const [diaryMood,setDiaryMood]=useState('Peaceful');
+  const [backupBusy,setBackupBusy]=useState(false);
+  const backupInput=useRef(null);
+  const sleepFadeRef=useRef(null);
+  const [menuSong,setMenuSong]=useState(null);
+  const [shuffle,setShuffle]=useState(false);
+  const [repeatMode,setRepeatMode]=useState('off');
+  const [currentTime,setCurrentTime]=useState(0);
+  const [duration,setDuration]=useState(0);
+  const [volume,setVolume]=useState(0.8);
+  const [muted,setMuted]=useState(false);
+  const [speed,setSpeed]=useState(1);
+  const [abA,setAbA]=useState(null);
+  const [abB,setAbB]=useState(null);
+  const [sleepMinutes,setSleepMinutes]=useState(0);
+  const sleepRef=useRef(null);
+
+
+  const audio=useRef(null);
+  const fileInput=useRef(null);
+  const zipInput=useRef(null);
+  const sleepTimerRef=useRef(null);
+
+  useEffect(()=>{
+    if(audio.current){
+      audio.current.volume=muted?0:volume;
+      audio.current.playbackRate=speed;
+    }
+  },[volume,muted,speed]);
+
+  useEffect(()=>()=> {
+    if(sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
+  },[]);
+
+
+  useEffect(()=>{
+    if(!supabase)return;
+    supabase.auth.getSession().then(({data})=>setSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));
+    return ()=>subscription.unsubscribe();
+  },[]);
+
+  useEffect(()=>{
+    if(session)loadLibrary();
+    else{setSongs([]);setFolders([]);setPlaylists([])}
+  },[session]);
+
+  async function loadLibrary(){
+    setBusy(true);
+    const [s,f,p]=await Promise.all([
+      supabase.from('songs').select('*').order('created_at',{ascending:false}),
+      supabase.from('folders').select('*').order('name'),
+      supabase.from('playlists').select('*').order('created_at',{ascending:false})
+    ]);
+    if(s.error||f.error||p.error)setNotice((s.error||f.error||p.error).message);
+    else{
+      setSongs(s.data||[]);
+      setFolders(f.data||[]);
+      setPlaylists(p.data||[]);
+    }
+    setBusy(false);
+  }
+
+  async function auth(e){
+    e.preventDefault();
+    setNotice('');
+    if(!supabase){setNotice('Add Supabase settings to .env.local first.');return}
+    setBusy(true);
+    const r=authMode==='signup'
+      ? await supabase.auth.signUp({email,password})
+      : await supabase.auth.signInWithPassword({email,password});
+    setBusy(false);
+    setNotice(r.error?.message||(authMode==='signup'?'Check your email for the confirmation link.':'Signed in.'));
+  }
+
+  async function googleSignIn(){
+    setNotice('');
+    if(!supabase)return;
+    setBusy(true);
+    const {error}=await supabase.auth.signInWithOAuth({
+      provider:'google',
+      options:{redirectTo:window.location.origin}
+    });
+    if(error){setNotice(error.message);setBusy(false)}
+  }
+
+  async function signOut(){
+    await supabase.auth.signOut();
+    setCurrent(null);setPlaying(false);setUrl('');
+  }
+
+  async function uploadFiles(fileList){
+    if(!session)return;
+    const files=Array.from(fileList||[]).filter(f=>audioTypes.has(extOf(f.name)));
+    if(!files.length){setNotice('No supported audio files found.');return}
+    setBusy(true);
+    let ok=0;
+    for(const file of files){
+      const id=crypto.randomUUID();
+      const path=`${session.user.id}/${id}-${file.name.replace(/[^\w.() -]/g,'_')}`;
+      const up=await supabase.storage.from('music').upload(path,file,{
+        contentType:file.type||'application/octet-stream',upsert:false
+      });
+      if(up.error){setNotice(`Upload failed for ${file.name}: ${up.error.message}`);continue}
+      const row={
+        id,user_id:session.user.id,title:titleOf(file.name),artist:null,album:null,
+        filename:file.name,duration:0,folder_id:folder.startsWith('folder:')?folder.slice(7):null,
+        storage_path:path,fingerprint:`${file.name}:${file.size}:${file.lastModified}`,
+        favorite:false,play_count:0
+      };
+      const ins=await supabase.from('songs').insert(row);
+      if(ins.error){
+        await supabase.storage.from('music').remove([path]);
+        setNotice(`Song record failed: ${ins.error.message}`);
+      }else ok++;
+    }
+    await loadLibrary();
+    setBusy(false);
+    setNotice(`${ok} of ${files.length} song(s) uploaded.`);
+  }
+
+  async function importZip(file){
+    if(folder!=='all'){setNotice('ZIP import is available from All Songs.');return}
+    setBusy(true);
+    try{
+      const zip=await JSZip.loadAsync(file);
+      const extracted=[];
+      for(const entry of Object.values(zip.files)){
+        if(entry.dir||!audioTypes.has(extOf(entry.name)))continue;
+        const blob=await entry.async('blob');
+        extracted.push(new File([blob],entry.name.split('/').pop(),{type:blob.type||'application/octet-stream'}));
+      }
+      await uploadFiles(extracted);
+    }catch(e){setNotice(`Could not read ZIP: ${e.message}`);setBusy(false)}
+  }
+
+  async function playSong(song){
+    if(!song)return;
+    const {data,error}=await supabase.storage.from('music').createSignedUrl(song.storage_path,3600);
+    if(error){setNotice(error.message);return}
+    setCurrent(song);
+    setUrl(data.signedUrl);
+    setPlaying(true);
+    setRecentIds(old=>[song.id,...old.filter(id=>id!==song.id)].slice(0,20));
+    await supabase.from('songs').update({
+      play_count:(song.play_count||0)+1,last_played_at:new Date().toISOString()
+    }).eq('id',song.id);
+    setSongs(old=>old.map(s=>s.id===song.id?{
+      ...s,play_count:(s.play_count||0)+1,last_played_at:new Date().toISOString()
+    }:s));
+    setTimeout(()=>audio.current?.play().catch(()=>setPlaying(false)),80);
+  }
+
+
+  function startSmartMix(){
+    if(!visible.length){
+      setNotice('Add songs to your library to start Smart Mix.');
+      return;
+    }
+    const choices=visible.filter(song=>song.id!==current?.id);
+    const pool=choices.length?choices:visible;
+    const selected=pool[Math.floor(Math.random()*pool.length)];
+    setShuffle(true);
+    playSong(selected);
+    setNotice('Smart Mix started.');
+  }
+
+  async function exportLibraryBackup(){
+    try{
+      setBackupBusy(true);
+      const backup={
+        app:'Isai Mazhai',
+        version:1,
+        exportedAt:new Date().toISOString(),
+        songs,
+        folders,
+        playlists
+      };
+      const blob=new Blob(
+        [JSON.stringify(backup,null,2)],
+        {type:'application/json'}
+      );
+      const link=document.createElement('a');
+      const objectUrl=URL.createObjectURL(blob);
+      link.href=objectUrl;
+      link.download='isai-mazhai-backup-'+new Date().toISOString().slice(0,10)+'.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      setNotice('Library metadata backup downloaded.');
+    }catch(error){
+      setNotice('Backup failed: '+error.message);
+    }finally{
+      setBackupBusy(false);
+    }
+  }
+
+  function formatTime(value){
+    if(!Number.isFinite(value)) return '0:00';
+    const mins=Math.floor(value/60);
+    const secs=Math.floor(value%60);
+    return `${mins}:${String(secs).padStart(2,'0')}`;
+  }
+
+  function playStep(direction){
+    if(!visible.length) return;
+    const index=visible.findIndex(s=>s.id===current?.id);
+    let nextIndex=index+direction;
+
+    if(shuffle && visible.length>1){
+      const choices=visible.filter(s=>s.id!==current?.id);
+      const chosen=choices[Math.floor(Math.random()*choices.length)];
+      if(chosen) playSong(chosen);
+      return;
+    }
+
+    if(repeatMode==='all'){
+      if(nextIndex<0) nextIndex=visible.length-1;
+      if(nextIndex>=visible.length) nextIndex=0;
+    }
+
+    if(nextIndex>=0 && nextIndex<visible.length){
+      playSong(visible[nextIndex]);
+    }
+  }
+
+  function handleSongEnded(){
+    if(repeatMode==='one'){
+      if(audio.current){
+        audio.current.currentTime=0;
+        audio.current.play().catch(()=>setPlaying(false));
+      }
+      return;
+    }
+
+    if(shuffle && visible.length>1){
+      playStep(1);
+      return;
+    }
+
+    const index=visible.findIndex(s=>s.id===current?.id);
+    if(index>=0 && index<visible.length-1){
+      playSong(visible[index+1]);
+    }else if(repeatMode==='all' && visible.length){
+      playSong(visible[0]);
+    }else{
+      setPlaying(false);
+    }
+  }
+
+  function startSleepTimer(minutes){
+    setSleepMinutes(minutes);
+    if(sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
+    if(minutes>0){
+      sleepTimerRef.current=setTimeout(()=>{
+        if(audio.current) audio.current.pause();
+        setPlaying(false);
+        setSleepMinutes(0);
+        setNotice('Sleep timer finished.');
+      },minutes*60*1000);
+    }
+  }
+
+  async function toggleFav(song){
+    const next=!song.favorite;
+    const {error}=await supabase.from('songs').update({favorite:next}).eq('id',song.id);
+    if(error)setNotice(error.message);
+    else setSongs(v=>v.map(s=>s.id===song.id?{...s,favorite:next}:s));
+  }
+
+  async function deleteSong(song){
+    const {error}=await supabase.from('songs').update({deleted_at:new Date().toISOString()}).eq('id',song.id);
+    if(error){setNotice(error.message);return}
+    setSongs(v=>v.map(s=>s.id===song.id?{...s,deleted_at:new Date().toISOString()}:s));
+    if(current?.id===song.id){setCurrent(null);setUrl('');setPlaying(false)}
+    setDialog(null);
+    setNotice('Song moved to Recently Deleted. Your audio file is preserved.');
+  }
+
+  async function restoreSong(song){
+    const {error}=await supabase.from('songs').update({deleted_at:null}).eq('id',song.id);
+    if(error)setNotice(error.message);
+    else{
+      setSongs(v=>v.map(s=>s.id===song.id?{...s,deleted_at:null}:s));
+      setNotice('Song restored to your library.');
+    }
+  }
+
+  async function permanentlyDelete(song){
+    const {error}=await supabase.from('songs').delete().eq('id',song.id);
+    if(error){setNotice(error.message);return}
+    setSongs(v=>v.filter(s=>s.id!==song.id));
+    setNotice('Song record permanently deleted. Its stored audio file was not removed.');
+  }
+
+  async function addFolder(){
+    setDialog({type:'folder'});
+    setDialogText('');
+  }
+
+  async function saveFolder(){
+    const name=dialogText.trim();
+    if(!name)return;
+    const {error}=await supabase.from('folders').insert({user_id:session.user.id,name});
+    if(error)setNotice(error.message);
+    else{setDialog(null);await loadLibrary()}
+  }
+
+  async function addPlaylist(){
+    const name=playlistName.trim();
+    if(!name)return;
+    const {error}=await supabase.from('playlists').insert({
+      user_id:session.user.id,name,song_ids:[]
+    });
+    if(error)setNotice(error.message);
+    else{setPlaylistName('');await loadLibrary();setNotice('Playlist created.')}
+  }
+
+  function preparePlaylistShare(p){
+    const items=(p.song_ids||[])
+      .map(id=>songs.find(song=>song.id===id))
+      .filter(Boolean);
+    const list=items.length
+      ? items.map((song,i)=>`${i+1}. ${song.title||song.filename}${song.artist?' - '+song.artist:''}`).join("\n")
+      : "No songs in this playlist yet.";
+    const content=`Isai Mazhai - ${p.name}\n\n${list}\n\nShared from Isai Mazhai`;
+    setDialogText(content);
+    setDialog({type:"playlistShare",playlist:p});
+  }
+
+  async function sharePlaylistContent(){
+    try{
+      if(navigator.share){
+        await navigator.share({
+          title:`Isai Mazhai - ${dialog?.playlist?.name||"Playlist"}`,
+          text:dialogText
+        });
+      }else if(navigator.clipboard?.writeText){
+        await navigator.clipboard.writeText(dialogText);
+        setNotice("Playlist details copied.");
+      }else{
+        setNotice("Sharing is not supported in this browser.");
+      }
+    }catch(error){
+      if(error?.name!=="AbortError")setNotice("Could not share playlist details.");
+    }
+  }
+
+  async function savePlaylistRename(){
+    const name=dialogText.trim();
+    if(!name||!dialog?.playlist)return;
+    const {error}=await supabase.from('playlists').update({name}).eq('id',dialog.playlist.id);
+    if(error)setNotice(error.message);
+    else{setPlaylists(v=>v.map(p=>p.id===dialog.playlist.id?{...p,name}:p));setNotice('Playlist renamed.')}
+    setDialog(null);
+  }
+
+  async function deletePlaylist(p){
+    const {error}=await supabase.from('playlists').delete().eq('id',p.id);
+    if(error)setNotice(error.message);
+    else{
+      setPlaylists(v=>v.filter(x=>x.id!==p.id));
+      if(folder===`playlist:${p.id}`)setFolder('all');
+      setNotice('Playlist deleted. Your songs are safe.');
+    }
+    setDialog(null);
+  }
+
+  async function saveSongEdit(){
+    if(!selectedSong)return;
+    const updates={
+      title:editTitle.trim()||selectedSong.title,
+      artist:editArtist.trim()||null,
+      album:editAlbum.trim()||null,
+      notes:editNotes,
+      lyrics:editLyrics
+    };
+    const {error}=await supabase.from('songs').update(updates).eq('id',selectedSong.id);
+    if(error)setNotice(error.message);
+    else{
+      setSongs(v=>v.map(s=>s.id===selectedSong.id?{...s,...updates}:s));
+      if(current?.id===selectedSong.id)setCurrent(v=>({...v,...updates}));
+      setNotice('Song details saved.');
+    }
+    setDialog(null);setSelectedSong(null);
+  }
+
+  function openSongEdit(song){
+    setSelectedSong(song);
+    setEditTitle(song.title||'');
+    setEditArtist(song.artist||'');
+    setEditAlbum(song.album||'');
+    setEditNotes(song.notes||'');
+    setEditLyrics(song.lyrics||'');
+    setDialog({type:'editSong'});
+    setMenuSong(null);
+  }
+
+  async function addSongToPlaylist(song,p,remove=false){
+    const ids=Array.isArray(p.song_ids)?p.song_ids:[];
+    const next=remove?ids.filter(id=>id!==song.id):[...new Set([...ids,song.id])];
+    const {error}=await supabase.from('playlists').update({song_ids:next}).eq('id',p.id);
+    if(error)setNotice(error.message);
+    else{
+      setPlaylists(v=>v.map(x=>x.id===p.id?{...x,song_ids:next}:x));
+      setNotice(remove?'Song removed from playlist.':'Song added to playlist.');
+    }
+  }
+
+  async function addFolderToSong(song,folderId){
+    const {error}=await supabase.from('songs').update({folder_id:folderId||null}).eq('id',song.id);
+    if(error)setNotice(error.message);
+    else{
+      setSongs(v=>v.map(s=>s.id===song.id?{...s,folder_id:folderId||null}:s));
+      setNotice('Song folder updated.');
+    }
+  }
+
+  const activePlaylist=folder.startsWith('playlist:')
+    ? playlists.find(p=>p.id===folder.slice(9))
+    : null;
+
+  const visible=useMemo(()=>{
+    let result=songs.filter(s=>{
+      if(s.deleted_at)return folder==='trash';
+      if(folder==='trash')return false;
+      if(folder==='all')return true;
+      if(folder==='favorites')return !!s.favorite;
+      if(folder==='unfiled')return !s.folder_id;
+      if(folder==='recent')return recentIds.includes(s.id);
+      if(folder==='most')return (s.play_count||0)>0;
+      if(folder.startsWith('folder:'))return s.folder_id===folder.slice(7);
+      if(folder.startsWith('playlist:')){
+        const p=playlists.find(x=>x.id===folder.slice(9));
+        return !!p&&(p.song_ids||[]).includes(s.id);
+      }
+      return false;
+    });
+    const q=search.trim().toLowerCase();
+    if(q)result=result.filter(s=>`${s.title} ${s.artist||''} ${s.album||''} ${s.filename||''}`.toLowerCase().includes(q));
+    if(sort==='az')result.sort((a,b)=>(a.title||'').localeCompare(b.title||''));
+    if(sort==='za')result.sort((a,b)=>(b.title||'').localeCompare(a.title||''));
+    if(sort==='plays')result.sort((a,b)=>(b.play_count||0)-(a.play_count||0));
+    if(sort==='newest')result.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+    return result;
+  },[songs,folder,search,sort,playlists,recentIds]);
+
+  const heading=folder==='all'?'All Songs'
+    :folder==='favorites'?'Favourites'
+    :folder==='unfiled'?'Unfiled Songs'
+    :folder==='trash'?'Recently Deleted'
+    :folder==='recent'?'Recently Played'
+    :folder==='most'?'Most Played'
+    : (activePlaylist?.name || folders.find(f=>`folder:${f.id}`===folder)?.name || 'Your Music');
+
+  if(!supabase)return <main className="setup"><div className="brand"><Music2/><h1>Isai Mazhai</h1><p>à®‡à®šà¯ˆ à®®à®´à¯ˆ</p></div><h2>Connect your Supabase project</h2><p>Create <code>.env.local</code> in the project root and add your project URL and publishable key.</p><pre>VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co<br/>VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY</pre><p>Then restart <code>npm run dev</code>.</p></main>;
+
+  if(!session)return (
+    <main className="auth-page">
+      <div className="auth-glow glow-one"></div><div className="auth-glow glow-two"></div>
+      <div className="rain-decoration rain-one">â™«</div><div className="rain-decoration rain-two">â™ª</div>
+      <section className="auth-card">
+        <div className="auth-logo"><div className="auth-logo-icon"><Music2 size={28}/></div><div><span>ISAI</span> <b>MAZHAI</b><small>YOUR PERSONAL MUSIC CLOUD</small></div></div>
+        <div className="auth-art"><div className="art-circle circle-one"></div><div className="art-circle circle-two"></div><div className="art-note">â™«</div><div className="art-wave"></div><div className="art-wave wave-two"></div></div>
+        <p className="auth-eyebrow">WELCOME TO YOUR MUSIC WORLD</p>
+        <h1>Every song.<br/><span>Every emotion.</span></h1>
+        <p className="auth-description">Your music, your memories, your space. Listen to your favourite songs wherever life takes you.</p>
+        <button type="button" className="google-login" disabled={busy} onClick={googleSignIn}>
+          <svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.63 5.92c4.45-4.12 7.14-10.18 7.14-17.57z"/>
+            <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.56 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.88l-7.63-5.92c-2.12 1.42-4.83 2.27-8.27 2.27-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span>{busy?'Connecting...':'Continue with Google'}</span>
+        </button>
+        {notice&&<p className="notice">{notice}</p>}
+        <div className="auth-divider"><span>SECURE SIGN IN</span></div>
+        <p className="auth-bottom">Your personal collection, safely stored in the cloud.</p>
+      </section>
+      <footer className="auth-footer">à®‡à®šà¯ˆ à®®à®´à¯ˆ Â· MADE FOR THE LOVE OF MUSIC</footer>
+    </main>
+  );
+
+  return (
+    <div className="app">
+      <header>
+        <div className="brand small"><Music2/><div><b>Isai Mazhai</b><small>à®‡à®šà¯ˆ à®®à®´à¯ˆ</small></div></div>
+        <div className="user"><span>{session.user.email}</span><button className="iconbtn" onClick={signOut} title="Sign out"><LogOut size={18}/></button></div>
+      </header>
+
+      <div className="layout">
+        <aside>
+          <button className={folder==='all'?'selected':''} onClick={()=>setFolder('all')}><Music2/> All songs <span>{songs.filter(s=>!s.deleted_at).length}</span></button>
+          <button className={folder==='favorites'?'selected':''} onClick={()=>setFolder('favorites')}><Heart/> Favourites</button>
+          <button className={folder==='recent'?'selected':''} onClick={()=>setFolder('recent')}><Clock/> Recently played</button>
+          <button className={folder==='most'?'selected':''} onClick={()=>setFolder('most')}><ArrowUpDown/> Most played</button>
+          <button className={folder==='unfiled'?'selected':''} onClick={()=>setFolder('unfiled')}><Cloud/> Unfiled</button>
+          <div className="sidehead">FOLDERS <button onClick={addFolder}><Plus size={16}/></button></div>
+          {folders.map(f=><button key={f.id} className={folder===`folder:${f.id}`?'selected':''} onClick={()=>setFolder(`folder:${f.id}`)}>â–° {f.name}</button>)}
+          <div className="sidehead">PLAYLISTS</div>
+          {playlists.map(p=>(
+            <div className={`playlist-row ${folder===`playlist:${p.id}`?'selected':''}`} key={p.id}>
+              <button className="playlist-name" onClick={()=>setFolder(`playlist:${p.id}`)}><ListMusic size={15}/>{p.name}</button>
+              <button className="iconbtn playlist-menu" title="Playlist options" onClick={()=>{setDialog({type:'playlistMenu',playlist:p});setDialogText(p.name)}}><MoreHorizontal size={17}/></button>
+            </div>
+          ))}
+          <div className="newplaylist"><input placeholder="New playlist" value={playlistName} onChange={e=>setPlaylistName(e.target.value)}/><button onClick={addPlaylist}><Plus size={16}/></button></div>
+          <div className="sidehead">LIBRARY</div>
+          <button className={folder==='trash'?'selected':''} onClick={()=>setFolder('trash')}><Trash2/> Recently Deleted <span>{songs.filter(s=>s.deleted_at).length}</span></button>
+        </aside>
+
+        <section className="content">
+          <div className="welcome">
+            <div><p className="eyebrow">YOUR PERSONAL MUSIC CLOUD</p><h2>{heading}</h2><p>Upload once. Access your library whenever you sign in.</p></div>
+            {folder!=='trash'&&folder!=='recent'&&folder!=='most'&&(
+              <div className="uploadactions">
+                <button onClick={()=>fileInput.current?.click()}><Upload size={17}/> Add songs</button>
+                {folder==='all'&&<button className="primary" onClick={()=>zipInput.current?.click()}><CloudUpload size={17}/> Import ZIP</button>}
+                <input ref={fileInput} hidden type="file" multiple accept="audio/*,.m4a,.flac,.opus" onChange={e=>{uploadFiles(e.target.files);e.target.value=''}}/>
+                <input ref={zipInput} hidden type="file" accept=".zip,application/zip" onChange={e=>{if(e.target.files[0])importZip(e.target.files[0]);e.target.value=''}}/>
+              </div>
+            )}
+          </div>
+
+          {notice&&<div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
+
+          <div className="toolbar">
+            <div className="search"><Search size={17}/><input placeholder="Search title, artist, album or filename" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+            <select value={sort} onChange={e=>setSort(e.target.value)} aria-label="Sort songs">
+              <option value="newest">Newest first</option><option value="az">Title Aâ€“Z</option><option value="za">Title Zâ€“A</option><option value="plays">Most played</option>
+            </select>
+            <span>{busy?'Working...':`${visible.length} songs`}</span>
+          </div>
+
+          <div className="im-feature-strip">
+            <button onClick={()=>setDialog({type:'diary'})}>Music diary</button>
+            <button onClick={startSmartMix}>Smart Mix</button>
+            <button onClick={exportLibraryBackup} disabled={backupBusy}>
+              {backupBusy?'Working...':'Export backup'}
+            </button>
+            <button onClick={()=>backupInput.current?.click()} disabled={backupBusy}>
+              Restore backup
+            </button>
+            <input ref={backupInput} hidden type="file" accept=".json,application/json"
+              onChange={e=>{if(e.target.files?.[0])restoreLibraryBackup(e.target.files[0]);e.target.value=''}}/>
+            {current&&<button onClick={downloadCurrentSong}>Download current song</button>}
+          </div>
+
+          <div className="songlist">
+            {visible.map(s=>(
+              <div className={`song ${current?.id===s.id?'active':''}`} key={s.id}>
+                <button className="cover" onClick={()=>playSong(s)}>{current?.id===s.id&&playing?<Pause/>:<Play/>}</button>
+                <div className="songinfo"><b>{s.title}</b><small>{s.artist||s.filename}{s.album?` Â· ${s.album}`:''}</small></div>
+                {folder==='trash'?(
+                  <>
+                    <button className="iconbtn" title="Restore song" onClick={()=>restoreSong(s)}><RotateCcw size={17}/></button>
+                    <button className="iconbtn" title="Permanently delete record" onClick={()=>setDialog({type:'permanent',song:s})}><Trash size={17}/></button>
+                  </>
+                ):(
+                  <>
+                    <button className={`iconbtn ${s.favorite?'liked':''}`} onClick={()=>toggleFav(s)} title="Favourite"><Heart size={18} fill={s.favorite?'currentColor':'none'}/></button>
+                    <button className="iconbtn" title="Song options" onClick={()=>setMenuSong(menuSong===s.id?null:s.id)}><MoreHorizontal size={18}/></button>
+                    {menuSong===s.id&&(
+                      <div className="song-actions">
+                        <button onClick={()=>openSongEdit(s)}><FileEdit size={15}/> Edit details, notes & lyrics</button>
+                        {playlists.length ? playlists.map(p=>(
+                          <button key={p.id} onClick={()=>{addSongToPlaylist(s,p,(p.song_ids||[]).includes(s.id));setMenuSong(null)}}>
+                            {(p.song_ids||[]).includes(s.id)?'Remove from: ':'Add to: '}{p.name}
+                          </button>
+                        )) : (
+                          <button onClick={()=>setNotice('Create a playlist using the New playlist box in the sidebar.')}>
+                            No playlists yet â€” create one in the sidebar
+                          </button>
+                        )}
+                        {folders.map(f=><button key={f.id} onClick={()=>{addFolderToSong(s,f.id);setMenuSong(null)}}>Move to folder: {f.name}</button>)}
+                        <button onClick={()=>{setMenuSong(null);setDialog({type:'deleteSong',song:s})}}><Trash2 size={15}/> Move to Recently Deleted</button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
+            {!visible.length&&<div className="empty"><Music2 size={38}/><h3>{folder==='trash'?'Recently Deleted is empty':'Your library is waiting'}</h3><p>{folder==='trash'?'Deleted songs will appear here so you can restore them.':'Import a ZIP or add audio files to start listening.'}</p></div>}
+          </div>
+        </section>
+      </div>
+
+      {current&&<footer className="player player-advanced">
+        <div className="player-main">
+          <div className="songinfo player-song">
+            <b>{current.title}</b>
+            <small>{current.artist||current.filename}</small>
+          </div>
+
+          <div className="controls">
+            <button className={shuffle?'player-active':''} title="Shuffle" onClick={()=>setShuffle(v=>!v)}>â‡„</button>
+            <button title="Previous" onClick={()=>playStep(-1)}><SkipBack/></button>
+            <button className="play" title={playing?'Pause':'Play'} onClick={()=>{
+              if(playing){audio.current?.pause();setPlaying(false)}
+              else{audio.current?.play().catch(()=>setPlaying(false));setPlaying(true)}
+            }}>{playing?<Pause/>:<Play/>}</button>
+            <button title="Next" onClick={()=>playStep(1)}><SkipForward/></button>
+            <button className={repeatMode!=='off'?'player-active':''} title={`Repeat: ${repeatMode}`} onClick={()=>{
+              setRepeatMode(v=>v==='off'?'all':v==='all'?'one':'off');
+            }}>{repeatMode==='one'?'â†»1':'â†»'}</button>
+          </div>
+
+          <div className="player-timeline">
+            <span>{formatTime(currentTime)}</span>
+            <input aria-label="Seek song" type="range" min="0" max={duration||0}
+              step="0.1" value={Math.min(currentTime,duration||0)}
+              onChange={e=>{
+                const t=Number(e.target.value);
+                setCurrentTime(t);
+                if(audio.current) audio.current.currentTime=t;
+              }}/>
+            <span>{formatTime(duration)}</span>
+          </div>
+        </div>
+
+        <div className="player-tools">
+          <button onClick={()=>{
+            if(audio.current){
+              if(abA===null){setAbA(audio.current.currentTime);setAbB(null)}
+              else if(abB===null){setAbB(audio.current.currentTime)}
+              else{setAbA(null);setAbB(null)}
+            }
+          }} title="Set A and B loop points">
+            {abA===null?'Set A':abB===null?'Set B':'Clear A-B'}
+          </button>
+          <span className="player-status">
+            {abA!==null?`A ${formatTime(abA)}${abB!==null?` â€“ B ${formatTime(abB)}`:''}`:'A-B off'}
+          </span>
+
+          <label className="player-select">
+            Speed
+            <select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>
+              <option value="0.5">0.5Ã—</option>
+              <option value="0.75">0.75Ã—</option>
+              <option value="1">1Ã—</option>
+              <option value="1.25">1.25Ã—</option>
+              <option value="1.5">1.5Ã—</option>
+              <option value="1.75">1.75Ã—</option>
+              <option value="2">2Ã—</option>
+            </select>
+          </label>
+
+          <label className="player-select">
+            Sleep
+            <select value={sleepMinutes} onChange={e=>startSleepTimer(Number(e.target.value))}>
+              <option value="0">Off</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="60">60 min</option>
+            </select>
+          </label>
+
+          <button title={muted?'Unmute':'Mute'} onClick={()=>setMuted(v=>!v)}>
+            {muted?'Unmute':'Mute'}
+          </button>
+          <input className="volume-slider" aria-label="Volume" type="range"
+            min="0" max="1" step="0.01" value={muted?0:volume}
+            onChange={e=>{setVolume(Number(e.target.value));setMuted(false)}}/>
+        </div>
+
+        <audio className="player-audio" ref={audio} src={url}
+          onEnded={handleSongEnded}
+          onPlay={()=>setPlaying(true)}
+          onPause={()=>setPlaying(false)}
+          onLoadedMetadata={e=>setDuration(e.currentTarget.duration||0)}
+          onDurationChange={e=>setDuration(e.currentTarget.duration||0)}
+          onTimeUpdate={e=>{
+            const t=e.currentTarget.currentTime;
+            setCurrentTime(t);
+            if(abA!==null && abB!==null && abB>abA && t>=abB){
+              e.currentTarget.currentTime=abA;
+            }
+          }}/>
+      </footer>}
+
+      {dialog&&<div className="modal-backdrop" onClick={()=>setDialog(null)}>
+        <div className="app-modal" onClick={e=>e.stopPropagation()}>
+          <button className="modal-close" onClick={()=>setDialog(null)}><X size={18}/></button>
+
+          {dialog.type==='diary'&&<>
+            <h3>Music diary</h3>
+            <p>Save a memory connected to the song you are listening to.</p>
+            {current&&<p className="diary-current">Now playing: {current.title}</p>}
+            <label>Mood
+              <select value={diaryMood} onChange={e=>setDiaryMood(e.target.value)}>
+                <option>Peaceful</option><option>Happy</option><option>Sad</option>
+                <option>Nostalgic</option><option>Energetic</option><option>Romantic</option>
+                <option>Focused</option>
+              </select>
+            </label>
+            <textarea rows="4" value={diaryText}
+              onChange={e=>setDiaryText(e.target.value)}
+              placeholder="Write your music memory..."/>
+            <div className="modal-buttons">
+              <button onClick={()=>setDialog(null)}>Close</button>
+              <button className="primary" onClick={saveDiary}>Save memory</button>
+            </div>
+            <div className="diary-list">
+              <h4>Recent memories</h4>
+              {diaryEntries.length?diaryEntries.map(item=><article key={item.id}>
+                <b>{item.mood||'Memory'}</b>
+                <small>{new Date(item.created_at).toLocaleString()}</small>
+                <p>{item.entry}</p>
+              </article>):<p>No memories saved yet.</p>}
+            </div>
+          </>}
+
+          {dialog.type==='folder'&&<>
+            <h3>Create folder</h3><input autoFocus value={dialogText} onChange={e=>setDialogText(e.target.value)} placeholder="Folder name"/>
+            <div className="modal-buttons"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={saveFolder}>Create</button></div>
+          </>}
+
+          {dialog.type==='playlistMenu'&&<>
+            <h3>Playlist: {dialog.playlist.name}</h3>
+            <button className="share-playlist-action" onClick={()=>preparePlaylistShare(dialog.playlist)}>
+              <ListMusic size={16}/> Share playlist & QR code
+            </button>
+            <input value={dialogText} onChange={e=>setDialogText(e.target.value)} placeholder="Playlist name"/>
+            <div className="modal-buttons"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={savePlaylistRename}><Pencil size={15}/> Rename</button></div>
+            <button className="danger-action" onClick={()=>deletePlaylist(dialog.playlist)}><Trash2 size={16}/> Delete playlist (songs stay safe)</button>
+          </>}
+
+          {dialog.type==='playlistShare'&&<>
+            <h3>Share: {dialog.playlist.name}</h3>
+            <p className="share-help">Scan this QR code to view the playlist details.</p>
+            <div className="playlist-qr">
+              <QRCodeSVG value={dialogText||"Isai Mazhai"} size={220} level="M" bgColor="#ffffff" fgColor="#111111" includeMargin={true}/>
+            </div>
+            <textarea className="share-playlist-text" rows="7" readOnly value={dialogText}/>
+            <div className="modal-buttons">
+              <button onClick={()=>setDialog({type:"playlistMenu",playlist:dialog.playlist})}>Back</button>
+              <button className="primary" onClick={sharePlaylistContent}>Copy / Share</button>
+            </div>
+          </>}
+
+          {dialog.type==='editSong'&&<>
+            <h3>Edit song details</h3>
+            <label>Title<input value={editTitle} onChange={e=>setEditTitle(e.target.value)}/></label>
+            <label>Artist<input value={editArtist} onChange={e=>setEditArtist(e.target.value)} placeholder="Artist name"/></label>
+            <label>Album<input value={editAlbum} onChange={e=>setEditAlbum(e.target.value)} placeholder="Album name"/></label>
+            <label>Notes & memories<textarea rows="3" value={editNotes} onChange={e=>setEditNotes(e.target.value)} placeholder="Add a memory about this song..."/></label>
+            <label>Lyrics<textarea rows="5" value={editLyrics} onChange={e=>setEditLyrics(e.target.value)} placeholder="Paste your lyrics here..."/></label>
+            <div className="modal-buttons"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={saveSongEdit}>Save details</button></div>
+          </>}
+
+          {dialog.type==='deleteSong'&&<>
+            <h3>Move to Recently Deleted?</h3><p>{dialog.song.title} will be hidden from your library. You can restore it later.</p>
+            <div className="modal-buttons"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={()=>deleteSong(dialog.song)}>Move to Recently Deleted</button></div>
+          </>}
+
+          {dialog.type==='permanent'&&<>
+            <h3>Delete song record permanently?</h3><p>This removes the database record. The audio file in cloud storage is deliberately kept.</p>
+            <div className="modal-buttons"><button onClick={()=>setDialog(null)}>Cancel</button><button className="danger-action" onClick={()=>permanentlyDelete(dialog.song)}>Delete record</button></div>
+          </>}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<App/>);
+if('serviceWorker' in navigator && import.meta.env.PROD){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+}
+
