@@ -1351,3 +1351,49 @@ button,a,input,select{touch-action:manipulation}
     color: #aabeff;
   }
 }
+
+
+/* ISAI MOBILE COMPACT SIDEBAR */
+@media (max-width: 860px) {
+  aside.sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 4px !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    bottom: 0 !important;
+    width: 280px !important;
+    max-width: 82vw !important;
+    height: 100dvh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    background: #171b29 !important;
+    z-index: 90 !important;
+    padding: max(16px, env(safe-area-inset-top)) 14px 24px !important;
+    border-right: 1px solid #343d56 !important;
+  }
+
+  aside.sidebar > button {
+    display: flex !important;
+    width: 100% !important;
+    flex-shrink: 0 !important;
+    white-space: normal !important;
+  }
+
+  aside.sidebar .sidehead {
+    display: flex !important;
+    flex-shrink: 0 !important;
+  }
+
+  aside.sidebar .sidehead button {
+    display: flex !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
