@@ -157,6 +157,8 @@ function App(){
 
   const [sleepMinutes,setSleepMinutes]=useState(0);
 
+  const [selectedSongIds,setSelectedSongIds]=useState([]);
+
   const sleepRef=useRef(null);
 
 
@@ -1778,6 +1780,51 @@ function App(){
 
 
 
+
+  function toggleSongSelection(id){
+    setSelectedSongIds(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
+  }
+
+  function toggleSelectVisible(){
+    const ids=visible.filter(song=>!song.deleted_at).map(song=>song.id);
+    const allSelected=ids.length>0&&ids.every(id=>selectedSongIds.includes(id));
+    setSelectedSongIds(current=>allSelected?current.filter(id=>!ids.includes(id)):[...new Set([...current,...ids])]);
+  }
+
+  async function bulkDeleteSelected(){
+    const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id));
+    if(!ids.length)return;
+    if(!window.confirm(`Move ${ids.length} selected song(s) to Recently Deleted?`))return;
+    const stamp=new Date().toISOString();
+    const {error}=await supabase.from('songs').update({deleted_at:stamp}).in('id',ids);
+    if(error){setNotice(error.message);return}
+    setSongs(current=>current.map(song=>ids.includes(song.id)?{...song,deleted_at:stamp}:song));
+    if(current&&ids.includes(current.id)){setCurrent(null);setUrl('');setPlaying(false)}
+    setSelectedSongIds([]);
+    setNotice(`${ids.length} song(s) moved to Recently Deleted.`);
+  }
+
+  async function bulkMoveSelected(folderId){
+    const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id));
+    if(!ids.length)return;
+    const {error}=await supabase.from('songs').update({folder_id:folderId||null}).in('id',ids);
+    if(error){setNotice(error.message);return}
+    setSongs(current=>current.map(song=>ids.includes(song.id)?{...song,folder_id:folderId||null}:song));
+    setSelectedSongIds([]);
+    setNotice(`${ids.length} song(s) moved to the selected folder.`);
+  }
+
+  async function bulkAddSelectedToPlaylist(playlist){
+    const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id));
+    if(!ids.length)return;
+    const next=[...new Set([...(Array.isArray(playlist.song_ids)?playlist.song_ids:[]),...ids])];
+    const {error}=await supabase.from('playlists').update({song_ids:next}).eq('id',playlist.id);
+    if(error){setNotice(error.message);return}
+    setPlaylists(current=>current.map(item=>item.id===playlist.id?{...item,song_ids:next}:item));
+    setSelectedSongIds([]);
+    setNotice(`${ids.length} song(s) added to "${playlist.name}".`);
+  }
+
   const activePlaylist=folder.startsWith('playlist:')
 
     ? playlists.find(p=>p.id===folder.slice(9))
@@ -2092,12 +2139,39 @@ function App(){
 
           })()}
 
+          {folder!=='trash'&&visible.length>0&&(
+            <div className="im-bulk-toolbar">
+              <label className="im-select-all">
+                <input type="checkbox"
+                  checked={visible.filter(song=>!song.deleted_at).length>0&&visible.filter(song=>!song.deleted_at).every(song=>selectedSongIds.includes(song.id))}
+                  onChange={toggleSelectVisible}/>
+                Select all
+              </label>
+              {selectedSongIds.length>0&&(
+                <>
+                  <span className="im-selected-count">{selectedSongIds.length} selected</span>
+                  <button type="button" onClick={()=>bulkMoveSelected(null)}>Move to Unfiled</button>
+                  {folders.map(f=><button type="button" key={f.id} onClick={()=>bulkMoveSelected(f.id)}>Folder: {f.name}</button>)}
+                  {playlists.map(p=><button type="button" key={p.id} onClick={()=>bulkAddSelectedToPlaylist(p)}>Add to: {p.name}</button>)}
+                  <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected}>Delete selected</button>
+                  <button type="button" onClick={()=>setSelectedSongIds([])}>Clear</button>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="songlist">
 
             {visible.map(s=>(
 
               <div className={`song ${current?.id===s.id?'active':''}`} key={s.id}>
 
+                {folder!=='trash'&&(
+                  <input className="im-song-select" type="checkbox"
+                    aria-label={`Select ${s.title||s.filename}`}
+                    checked={selectedSongIds.includes(s.id)}
+                    onChange={()=>toggleSongSelection(s.id)}/>
+                )}
                 <button className="cover" onClick={()=>playSong(s)}>{current?.id===s.id&&playing?<Pause/>:<Play/>}</button>
 
                 <div className="songinfo"><b>{s.title}</b><small>{s.artist||s.filename}{s.album?` · ${s.album}`:''}</small></div>
@@ -2132,7 +2206,7 @@ function App(){
 
                           <button key={p.id} onClick={()=>{addSongToPlaylist(s,p,(p.song_ids||[]).includes(s.id));setMenuSong(null)}}>
 
-                            {(p.song_ids||[]).includes(s.id)?'Remove from: ':'Add to: '}{p.name}
+                            {(p.song_ids||[]).includes(s.id)?'Remove from playlist: ':'Add to playlist: '}{p.name}
 
                           </button>
 
