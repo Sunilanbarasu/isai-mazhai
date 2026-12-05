@@ -1327,3 +1327,27 @@ button,a,input,select{touch-action:manipulation}
   .folder-item:hover,.playlist-item:hover{transform:none!important}
 }
 /* ISAI-MOBILE-END */
+
+
+/* ISAI MOBILE FOLDER CREATION FIX */
+@media (max-width: 860px) {
+  .sidebar .sidehead {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    width: auto;
+    min-height: 36px;
+    margin: 20px 10px 10px;
+  }
+
+  .sidebar .sidehead button {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 9px;
+    background: #14203a;
+    color: #aabeff;
+  }
+}
