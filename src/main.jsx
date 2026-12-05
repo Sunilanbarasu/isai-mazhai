@@ -158,6 +158,9 @@ function App(){
   const [sleepMinutes,setSleepMinutes]=useState(0);
 
   const [selectedSongIds,setSelectedSongIds]=useState([]);
+  const [selectionMode,setSelectionMode]=useState(false);
+  const longPressTimerRef=useRef(null);
+  const suppressSongClickRef=useRef(false);
 
   const sleepRef=useRef(null);
 
@@ -1781,6 +1784,30 @@ function App(){
 
 
 
+
+  function startSongLongPress(e,song){
+    if(e.pointerType!=='touch'||e.target.closest('button,input'))return;
+    clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current=setTimeout(()=>{
+      suppressSongClickRef.current=true;
+      setSelectionMode(true);
+      setSelectedSongIds(current=>current.includes(song.id)?current:[...current,song.id]);
+    },500);
+  }
+
+  function cancelSongLongPress(){
+    clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current=null;
+  }
+
+  function handleSongClickCapture(e){
+    if(suppressSongClickRef.current){
+      e.preventDefault();
+      e.stopPropagation();
+      suppressSongClickRef.current=false;
+    }
+  }
+
   function toggleSongSelection(id){
     setSelectedSongIds(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
   }
@@ -2139,7 +2166,7 @@ function App(){
 
           })()}
 
-          {folder!=='trash'&&visible.length>0&&(
+          {folder!=='trash'&&visible.length>0&&selectionMode&&(
             <div className="im-bulk-toolbar">
               <label className="im-select-all">
                 <input type="checkbox"
@@ -2154,7 +2181,7 @@ function App(){
                   {folders.map(f=><button type="button" key={f.id} onClick={()=>bulkMoveSelected(f.id)}>Folder: {f.name}</button>)}
                   {playlists.map(p=><button type="button" key={p.id} onClick={()=>bulkAddSelectedToPlaylist(p)}>Add to: {p.name}</button>)}
                   <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected}>Delete selected</button>
-                  <button type="button" onClick={()=>setSelectedSongIds([])}>Clear</button>
+                  <button type="button" onClick={()=>{setSelectedSongIds([]);setSelectionMode(false)}}>Clear</button>
                 </>
               )}
             </div>
@@ -2164,9 +2191,14 @@ function App(){
 
             {visible.map(s=>(
 
-              <div className={`song ${current?.id===s.id?'active':''}`} key={s.id}>
+              <div className={`song ${current?.id===s.id?'active':''}`} key={s.id}
+                onPointerDown={e=>startSongLongPress(e,s)}
+                onPointerUp={cancelSongLongPress}
+                onPointerLeave={cancelSongLongPress}
+                onPointerCancel={cancelSongLongPress}
+                onClickCapture={handleSongClickCapture}>
 
-                {folder!=='trash'&&(
+                {folder!=='trash'&&selectionMode&&(
                   <input className="im-song-select" type="checkbox"
                     aria-label={`Select ${s.title||s.filename}`}
                     checked={selectedSongIds.includes(s.id)}
