@@ -1500,9 +1500,17 @@ function App(){
 
     if(next && transitionMode!=='off'){
 
-      startDeckTransition(next,0);
+      const nextDeck=next.deck===0?audioA.current:audioB.current;
 
-      return;
+      if(nextDeck && nextDeck.readyState>=2){
+
+        startDeckTransition(next,0);
+
+        return;
+
+      }
+
+      console.warn('[Player] Preloaded track not ready. Using normal playback.');
 
     }
 
