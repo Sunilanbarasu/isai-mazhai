@@ -1926,7 +1926,7 @@ function App(){
 
       <div className="layout">
 
-        <aside>
+        <aside className="sidebar">
 
           <button className={folder==='all'?'selected':''} onClick={()=>setFolder('all')}><Music2/> All songs <span>{songs.filter(s=>!s.deleted_at).length}</span></button>
 
