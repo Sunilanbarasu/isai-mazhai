@@ -1877,12 +1877,21 @@ function App(){
     }
   }
 
+  function navigateLibraryFolder(nextFolder){
+    setFolder(nextFolder);
+    setSelectedSongIds([]);
+    setSelectionMode(false);
+    if(window.matchMedia('(max-width: 860px)').matches){
+      document.body.classList.remove('nav-open');
+    }
+  }
+
   function toggleSongSelection(id){
     setSelectedSongIds(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
   }
 
   function toggleSelectVisible(){
-    const ids=visible.filter(song=>!song.deleted_at).map(song=>song.id);
+    const ids=visible.map(song=>song.id);
     const allSelected=ids.length>0&&ids.every(id=>selectedSongIds.includes(id));
     setSelectedSongIds(current=>allSelected?current.filter(id=>!ids.includes(id)):[...new Set([...current,...ids])]);
   }
@@ -1898,6 +1907,28 @@ function App(){
     if(current&&ids.includes(current.id)){setCurrent(null);setUrl('');setPlaying(false)}
     setSelectedSongIds([]);
     setNotice(`${ids.length} song(s) moved to Recently Deleted.`);
+  }
+
+  async function bulkRestoreSelected(){
+    const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id&&song.deleted_at));
+    if(!ids.length)return;
+    if(!window.confirm(`Restore ${ids.length} selected song(s) to your library?`))return;
+    const {error}=await supabase.from('songs').update({deleted_at:null}).in('id',ids);
+    if(error){setNotice(error.message);return}
+    setSongs(current=>current.map(song=>ids.includes(song.id)?{...song,deleted_at:null}:song));
+    setSelectedSongIds([]);
+    setNotice(`${ids.length} song(s) restored to your library.`);
+  }
+
+  async function bulkPermanentlyDeleteSelected(){
+    const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id&&song.deleted_at));
+    if(!ids.length)return;
+    if(!window.confirm(`Permanently delete ${ids.length} selected song record(s)? The stored audio files will be kept.`))return;
+    const {error}=await supabase.from('songs').delete().in('id',ids);
+    if(error){setNotice(error.message);return}
+    setSongs(current=>current.filter(song=>!ids.includes(song.id)));
+    setSelectedSongIds([]);
+    setNotice(`${ids.length} song record(s) permanently deleted. Stored audio files were kept.`);
   }
 
   async function bulkMoveSelected(folderId){
@@ -2071,19 +2102,19 @@ function App(){
 
         <aside className="sidebar">
 
-          <button className={folder==='all'?'selected':''} onClick={()=>setFolder('all')}><Music2/> All songs <span>{songs.filter(s=>!s.deleted_at).length}</span></button>
+          <button className={folder==='all'?'selected':''} onClick={()=>navigateLibraryFolder('all')}><Music2/> All songs <span>{songs.filter(s=>!s.deleted_at).length}</span></button>
 
           <button className="im-add-songs-nav" onClick={()=>setAddSongsOpen(v=>!v)}><Plus size={17}/> Add Songs</button>
 
-          <button className={folder==='favorites'?'selected':''} onClick={()=>setFolder('favorites')}><Heart/> Favourites</button>
+          <button className={folder==='favorites'?'selected':''} onClick={()=>navigateLibraryFolder('favorites')}><Heart/> Favourites</button>
 
-          <button className={folder==='recent'?'selected':''} onClick={()=>setFolder('recent')}><Clock/> Recently played</button>
+          <button className={folder==='recent'?'selected':''} onClick={()=>navigateLibraryFolder('recent')}><Clock/> Recently played</button>
 
-          <button className={folder==='most'?'selected':''} onClick={()=>setFolder('most')}><ArrowUpDown/> Most played</button>
+          <button className={folder==='most'?'selected':''} onClick={()=>navigateLibraryFolder('most')}><ArrowUpDown/> Most played</button>
 
           <div className="sidehead">FOLDERS <button onClick={addFolder}><Plus size={16}/></button></div>
 
-          {folders.map(f=><button key={f.id} className={folder===`folder:${f.id}`?'selected':''} onClick={()=>setFolder(`folder:${f.id}`)}>▰ {f.name}</button>)}
+          {folders.map(f=><button key={f.id} className={folder===`folder:${f.id}`?'selected':''} onClick={()=>navigateLibraryFolder(`folder:${f.id}`)}>▰ {f.name}</button>)}
 
           <div className="sidehead">PLAYLISTS</div>
 
@@ -2091,7 +2122,7 @@ function App(){
 
             <div className={`playlist-row ${folder===`playlist:${p.id}`?'selected':''}`} key={p.id}>
 
-              <button className="playlist-name" onClick={()=>setFolder(`playlist:${p.id}`)}><ListMusic size={15}/>{p.name}</button>
+              <button className="playlist-name" onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}><ListMusic size={15}/>{p.name}</button>
 
               <button className="iconbtn playlist-menu" title="Playlist options" onClick={()=>{setDialog({type:'playlistMenu',playlist:p});setDialogText(p.name)}}><MoreHorizontal size={17}/></button>
 
@@ -2103,7 +2134,7 @@ function App(){
 
           <div className="sidehead">LIBRARY</div>
 
-          <button className={folder==='trash'?'selected':''} onClick={()=>setFolder('trash')}><Trash2/> Recently Deleted <span>{songs.filter(s=>s.deleted_at).length}</span></button>
+          <button className={folder==='trash'?'selected':''} onClick={()=>navigateLibraryFolder('trash')}><Trash2/> Recently Deleted <span>{songs.filter(s=>s.deleted_at).length}</span></button>
 
         </aside>
 
@@ -2246,6 +2277,11 @@ function App(){
 
 
 
+          <div className="im-library-heading">
+            <p className="eyebrow">YOUR MUSIC LIBRARY</p>
+            <h1>{heading}</h1>
+          </div>
+
           <div className="toolbar">
 
             <div className="search"><Search size={17}/><input placeholder="Search title, artist, album or filename" value={search} onChange={e=>setSearch(e.target.value)}/></div>
@@ -2261,6 +2297,17 @@ function App(){
           </div>
 
 
+
+          {folder==='trash'&&(
+            <div className="im-trash-select-row">
+              <button type="button" onClick={()=>{
+                setSelectedSongIds([]);
+                setSelectionMode(value=>!value);
+              }}>
+                {selectionMode?'Cancel selection':'Select songs'}
+              </button>
+            </div>
+          )}
 
           <div className="im-feature-strip">
 
@@ -2322,21 +2369,30 @@ function App(){
 
           })()}
 
-          {folder!=='trash'&&visible.length>0&&selectionMode&&(
+          {visible.length>0&&selectionMode&&(
             <div className="im-bulk-toolbar">
               <label className="im-select-all">
                 <input type="checkbox"
-                  checked={visible.filter(song=>!song.deleted_at).length>0&&visible.filter(song=>!song.deleted_at).every(song=>selectedSongIds.includes(song.id))}
+                  checked={visible.length>0&&visible.every(song=>selectedSongIds.includes(song.id))}
                   onChange={toggleSelectVisible}/>
                 Select all
               </label>
               {selectedSongIds.length>0&&(
                 <>
-                  <span className="im-selected-count">{selectedSongIds.length} selected</span>
-                  <button type="button" onClick={()=>bulkMoveSelected(null)}>Move to Unfiled</button>
-                  {folders.map(f=><button type="button" key={f.id} onClick={()=>bulkMoveSelected(f.id)}>Folder: {f.name}</button>)}
-                  {playlists.map(p=><button type="button" key={p.id} onClick={()=>bulkAddSelectedToPlaylist(p)}>Add to: {p.name}</button>)}
-                  <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected}>Delete selected</button>
+                  <span className="im-selected-count">{selectedSongIds.filter(id=>visible.some(song=>song.id===id)).length} selected</span>
+                  {folder==='trash'?(
+                    <>
+                      <button type="button" onClick={bulkRestoreSelected}>Restore selected</button>
+                      <button type="button" className="im-bulk-delete" onClick={bulkPermanentlyDeleteSelected}>Permanently delete</button>
+                    </>
+                  ):(
+                    <>
+                      <button type="button" onClick={()=>bulkMoveSelected(null)}>Move to Unfiled</button>
+                      {folders.map(f=><button type="button" key={f.id} onClick={()=>bulkMoveSelected(f.id)}>Folder: {f.name}</button>)}
+                      {playlists.map(p=><button type="button" key={p.id} onClick={()=>bulkAddSelectedToPlaylist(p)}>Add to: {p.name}</button>)}
+                      <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected}>Delete selected</button>
+                    </>
+                  )}
                   <button type="button" onClick={()=>{setSelectedSongIds([]);setSelectionMode(false)}}>Clear</button>
                 </>
               )}
@@ -2354,7 +2410,7 @@ function App(){
                 onPointerCancel={cancelSongLongPress}
                 onClickCapture={handleSongClickCapture}>
 
-                {folder!=='trash'&&selectionMode&&(
+                {selectionMode&&(
                   <input className="im-song-select" type="checkbox"
                     aria-label={`Select ${s.title||s.filename}`}
                     checked={selectedSongIds.includes(s.id)}
