@@ -4,7 +4,7 @@ import {createRoot} from 'react-dom/client';
 
 import {createClient} from '@supabase/supabase-js';
 
-import JSZip from 'jszip';
+import { Unzip, UnzipInflate } from 'fflate';
 
 import { QRCodeSVG } from 'qrcode.react';
 
@@ -354,6 +354,9 @@ function App(){
     let ok=0,duplicates=0,failed=0;
 
     try{
+      const importStartedAt = performance.now();
+      console.log("[Import] Upload pipeline started");
+
       // Prepare existing duplicate indexes once.
       const existingFingerprints=new Set();
       const existingNameSizes=new Set();
@@ -371,6 +374,7 @@ function App(){
       });
 
       // Calculate SHA-256 hashes with four parallel workers.
+      const hashStartedAt = performance.now();
       const hashes=new Array(files.length).fill('');
       let hashIndex=0;
 
@@ -396,6 +400,8 @@ function App(){
       await Promise.all(
         Array.from({length:Math.min(4,files.length)},()=>hashWorker())
       );
+
+      console.log("[Import] SHA-256 hashing:", ((performance.now()-hashStartedAt)/1000).toFixed(2), "seconds");
 
       // Detect duplicates before starting uploads.
       const batchHashes=new Set();
@@ -424,7 +430,8 @@ function App(){
         candidates.push({file,hash,legacyFingerprint});
       });
 
-      // Upload and insert three songs at a time.
+      // Upload and insert songs concurrently.
+      const uploadStartedAt = performance.now();
       let uploadIndex=0;
       let completed=0;
 
@@ -436,14 +443,42 @@ function App(){
           const {file,hash,legacyFingerprint}=candidates[i];
           const id=crypto.randomUUID();
           const path=`${session.user.id}/${id}-${file.name.replace(/[^\w.() -]/g,'_')}`;
+          let storagePath=path;
+          let cloudinaryUpload=false;
 
           try{
-            const up=await supabase.storage.from('music').upload(path,file,{
-              contentType:file.type||'application/octet-stream',
-              upsert:false
-            });
+            const storageStartedAt = performance.now();
+            let up={error:null};
+            const cloudinaryFormats=new Set(['mp3','m4a','aac','wav','ogg']);
+
+            if(cloudinaryFormats.has(extOf(file.name).toLowerCase())){
+              const formData=new FormData();
+              formData.append('file',file);
+              formData.append('upload_preset','isai_mazhai_upload');
+
+              const response=await fetch(
+                'https://api.cloudinary.com/v1_1/b5lm1ocx/video/upload',
+                {method:'POST',body:formData}
+              );
+              const result=await response.json();
+
+              if(!response.ok || !result.secure_url){
+                throw new Error(result.error?.message||'Cloudinary upload failed.');
+              }
+
+              storagePath=result.secure_url;
+              cloudinaryUpload=true;
+            }else{
+              up=await supabase.storage.from('music').upload(path,file,{
+                contentType:file.type||'application/octet-stream',
+                upsert:false
+              });
+            }
+
+            console.log("[Import] Storage upload:", file.name, ((performance.now()-storageStartedAt)/1000).toFixed(2), "seconds");
 
             if(up.error){
+              console.error("[Import] STORAGE ERROR:", file.name, up.error);
               failed++;
             }else{
               const row={
@@ -455,16 +490,21 @@ function App(){
                 filename:file.name,
                 duration:0,
                 folder_id:destinationFolderId||null,
-                storage_path:path,
+                storage_path:storagePath,
                 fingerprint:hash?`sha256:${hash}`:legacyFingerprint,
                 favorite:false,
                 play_count:0
               };
 
+              const databaseStartedAt = performance.now();
               const ins=await supabase.from('songs').insert(row);
+              console.log("[Import] Database insert:", file.name, ((performance.now()-databaseStartedAt)/1000).toFixed(2), "seconds");
 
               if(ins.error){
-                await supabase.storage.from('music').remove([path]);
+                console.error("[Import] DATABASE ERROR:", file.name, ins.error);
+                if(!cloudinaryUpload){
+                  await supabase.storage.from('music').remove([path]);
+                }
                 failed++;
               }else{
                 ok++;
@@ -481,10 +521,14 @@ function App(){
       }
 
       await Promise.all(
-        Array.from({length:Math.min(3,candidates.length)},()=>uploadWorker())
+        Array.from({length:Math.min(6,candidates.length)},()=>uploadWorker())
       );
 
+      console.log("[Import] All uploads + inserts:", ((performance.now()-uploadStartedAt)/1000).toFixed(2), "seconds");
+      const refreshStartedAt = performance.now();
       await loadLibrary();
+      console.log("[Import] Library refresh:", ((performance.now()-refreshStartedAt)/1000).toFixed(2), "seconds");
+      console.log("[Import] Total upload pipeline:", ((performance.now()-importStartedAt)/1000).toFixed(2), "seconds");
 
       if(duplicates>0){
         setNotice(
@@ -503,37 +547,88 @@ function App(){
 
   async function importZip(file){
     setBusy(true);
+    const zipStartedAt = performance.now();
 
     try{
-      const zip=await JSZip.loadAsync(file);
-      const entries=Object.values(zip.files).filter(
-        entry=>!entry.dir && audioTypes.has(extOf(entry.name))
-      );
+      if(!file.stream){
+        throw new Error('Your browser does not support streaming ZIP imports. Please use Chrome or Edge.');
+      }
 
-      const extracted=new Array(entries.length);
-      let extractIndex=0;
+      const extracted = [];
+      const extractionTasks = [];
+      const unzip = new Unzip();
 
-      // Extract up to four ZIP entries simultaneously.
-      async function extractWorker(){
-        while(true){
-          const i=extractIndex++;
-          if(i>=entries.length)return;
+      unzip.register(UnzipInflate);
 
-          const entry=entries[i];
-          const blob=await entry.async('blob');
-          const filename=entry.name.split('/').pop();
+      unzip.onfile = entry => {
+        if(!entry.name || entry.name.endsWith('/'))return;
 
-          extracted[i]=new File(
-            [blob],
-            filename,
-            {type:blob.type||'application/octet-stream'}
-          );
+        const filename = entry.name.split(/[\\/]/).pop();
+        if(!filename || !audioTypes.has(extOf(filename)))return;
+
+        const chunks = [];
+
+        const task = new Promise((resolve,reject)=>{
+          entry.ondata = (error,data,final)=>{
+            if(error){
+              reject(error);
+              return;
+            }
+
+            if(data && data.length)chunks.push(data);
+
+            if(final){
+              try{
+                const blob = new Blob(chunks,{
+                  type:'application/octet-stream'
+                });
+
+                extracted.push(new File(
+                  [blob],
+                  filename,
+                  {type:'application/octet-stream'}
+                ));
+
+                resolve();
+              }catch(e){
+                reject(e);
+              }
+            }
+          };
+
+          entry.start();
+        });
+
+        extractionTasks.push(task);
+      };
+
+      const reader = file.stream().getReader();
+      let loaded = 0;
+      let lastReported = 0;
+
+      while(true){
+        const {value,done} = await reader.read();
+
+        if(value){
+          loaded += value.length;
+          unzip.push(value,false);
+
+          if(loaded-lastReported >= 1024*1024){
+            lastReported = loaded;
+            setNotice(
+              `Reading ZIP... ${Math.round(loaded/file.size*100)}%`
+            );
+          }
+        }
+
+        if(done){
+          unzip.push(new Uint8Array(0),true);
+          break;
         }
       }
 
-      await Promise.all(
-        Array.from({length:Math.min(4,entries.length)},()=>extractWorker())
-      );
+      await Promise.all(extractionTasks);
+      console.log("[Import] ZIP extraction:", ((performance.now()-zipStartedAt)/1000).toFixed(2), "seconds", "| Songs:", extracted.length);
 
       if(!extracted.length){
         setNotice('No supported audio files found in this ZIP.');
@@ -541,21 +636,46 @@ function App(){
         return;
       }
 
+      setNotice(
+        `${extracted.length} songs extracted. Checking duplicates and uploading...`
+      );
+
+      console.log("[Import] ZIP read + extraction complete. Starting upload pipeline.");
       await uploadFiles(extracted,uploadFolderId||null);
+
     }catch(e){
-      console.error('ZIP import failed:',e);
+      console.error('Streaming ZIP import failed:',e);
       setNotice(`Could not import ZIP: ${e.message}`);
       setBusy(false);
     }
+  }
+
+  async function getSongPlaybackUrl(song){
+    const storedPath=String(song?.storage_path||'');
+
+    if(/^https?:\/\//i.test(storedPath)){
+      return storedPath;
+    }
+
+    const {data,error}=await supabase.storage
+      .from('music')
+      .createSignedUrl(storedPath,3600);
+
+    if(error)throw error;
+    return data.signedUrl;
   }
 
   async function playSong(song){
 
     if(!song)return;
 
-    const {data,error}=await supabase.storage.from('music').createSignedUrl(song.storage_path,3600);
-
-    if(error){setNotice(error.message);return}
+    let audioUrl;
+    try{
+      audioUrl=await getSongPlaybackUrl(song);
+    }catch(error){
+      setNotice(error.message);
+      return;
+    }
 
 
 
@@ -583,7 +703,7 @@ function App(){
 
     setCurrent(song);
 
-    setUrl(data.signedUrl);
+    setUrl(audioUrl);
 
     setPlaying(true);
 
@@ -625,7 +745,7 @@ function App(){
 
       audio.current=player;
 
-      player.src=data.signedUrl;
+      player.src=audioUrl;
 
       player.volume=muted?0:volume;
 
@@ -1114,9 +1234,7 @@ function App(){
 
     try{
 
-      const {data,error}=await supabase.storage.from('music').createSignedUrl(song.storage_path,3600);
-
-      if(error)throw error;
+      const audioUrl=await getSongPlaybackUrl(song);
 
 
 
@@ -1126,7 +1244,7 @@ function App(){
 
       target.pause();
 
-      target.src=data.signedUrl;
+      target.src=audioUrl;
 
       target.volume=0;
 
@@ -1140,7 +1258,7 @@ function App(){
 
         song,
 
-        url:data.signedUrl,
+        url:audioUrl,
 
         deck:activeDeckRef.current===0?1:0
 
