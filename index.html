@@ -25,4 +25,15 @@
 })();
 </script>
 <!-- ISAI-JS-END -->
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js')
+      .catch(function (error) {
+        console.error('PWA service worker registration failed:', error);
+      });
+  });
+}
+</script>
 </body></html>

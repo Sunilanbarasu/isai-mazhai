@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="theme-color" content="#171327"/><meta name="description" content="Isai Mazhai – your personal cloud music library"/><title>Isai Mazhai • இசை மழை</title><!-- ISAI-HEAD-START -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0b1220" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<!-- ISAI-HEAD-END -->
+</head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script><!-- ISAI-JS-START -->
+<script>
+(function(){
+  var b=document.createElement('button');
+  b.className='im-menu-btn'; b.type='button'; b.setAttribute('aria-label','Menu');
+  b.innerHTML='<span></span><span></span><span></span>';
+  document.body.appendChild(b);
+  b.addEventListener('click',function(){document.body.classList.toggle('nav-open');});
+  document.addEventListener('click',function(e){
+    if(!document.body.classList.contains('nav-open'))return;
+    var t=e.target; if(t.closest('.im-menu-btn'))return;
+    if(!t.closest('.sidebar')||t.closest('.folder-item,.playlist-item,.playlist-name,.im-add-songs-nav'))
+      document.body.classList.remove('nav-open');
+  });
+})();
+</script>
+<!-- ISAI-JS-END -->
+</body></html>
