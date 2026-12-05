@@ -1441,3 +1441,148 @@ button,a,input,select{touch-action:manipulation}
   .im-bulk-toolbar button{padding:8px;font-size:11px}
   .im-song-select{width:19px;height:19px;flex-basis:19px}
 }
+
+
+/* ISAI MAZHAI IMPORT STUDIO */
+.im-import-studio{
+  margin-top:20px;
+  padding:16px;
+  border:1px solid #343d56;
+  border-radius:14px;
+  background:#121827;
+  color:#edf1ff;
+}
+.im-import-title{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:14px;
+}
+.im-import-title h3{
+  margin:3px 0 5px;
+  font-size:19px;
+}
+.im-import-title p{
+  margin:0;
+  color:#aab4cc;
+  font-size:12px;
+  line-height:1.5;
+}
+.im-import-tag{
+  padding:5px 8px;
+  border-radius:7px;
+  background:#292344;
+  color:#c9b8ff;
+  font-size:10px;
+  font-weight:700;
+}
+.im-studio-select,
+.im-studio-actions button,
+.im-studio-item button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border:1px solid #465474;
+  border-radius:9px;
+  padding:10px 12px;
+  background:#202b43;
+  color:#f1f4ff;
+  cursor:pointer;
+  font-size:12px;
+}
+.im-studio-select{
+  width:100%;
+  min-height:44px;
+}
+.im-studio-select:disabled,
+.im-studio-actions button:disabled,
+.im-studio-item button:disabled{
+  opacity:.5;
+  cursor:wait;
+}
+.im-studio-status{
+  margin:12px 0;
+  color:#c9b8ff;
+  font-size:12px;
+}
+.im-studio-list{
+  display:grid;
+  gap:8px;
+  margin-top:14px;
+}
+.im-studio-item{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:10px;
+  border:1px solid #303b55;
+  border-radius:10px;
+  background:#192236;
+}
+.im-studio-file{
+  display:grid;
+  flex:1;
+  min-width:0;
+  gap:4px;
+}
+.im-studio-file b{
+  overflow-wrap:anywhere;
+  font-size:12px;
+}
+.im-studio-file small{
+  color:#9ca9c4;
+  font-size:10px;
+}
+.im-studio-item .im-studio-remove{
+  padding:8px;
+}
+.im-studio-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:12px;
+}
+.im-studio-actions .primary{
+  background:#6550c8;
+  border-color:#806ce0;
+}
+.im-studio-youtube{
+  margin-top:16px;
+  padding-top:13px;
+  border-top:1px solid #303b55;
+}
+.im-studio-youtube b{
+  font-size:12px;
+}
+.im-studio-youtube p{
+  margin:5px 0 0;
+  color:#aab4cc;
+  font-size:11px;
+  line-height:1.5;
+}
+@media(max-width:600px){
+  .im-import-studio{padding:12px}
+  .im-studio-item{flex-wrap:wrap}
+  .im-studio-file{flex-basis:100%}
+  .im-studio-actions button{flex:1}
+}
+
+.im-zip-downloader-link{
+  display:inline-flex;
+  align-items:center;
+  margin-top:10px;
+  padding:9px 13px;
+  border:1px solid #806ce0;
+  border-radius:9px;
+  background:#292344;
+  color:#d8ceff;
+  text-decoration:none;
+  font-size:12px;
+  font-weight:600;
+}
+.im-zip-downloader-link:hover{
+  background:#3a315e;
+}
