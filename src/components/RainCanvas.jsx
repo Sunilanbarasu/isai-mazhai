@@ -1,21 +1,26 @@
 import React, { useEffect, useRef } from 'react';
+import { clampParticleCount, registerCanvasTask, useMotion } from '../utils/motion.js';
 
-export default function RainCanvas({ active = true, className = '', dropCount = 26 }) {
+export default function RainCanvas({
+  active = true,
+  className = '',
+  dropCount = 26,
+  glintCount = 0
+}) {
   const canvasRef = useRef(null);
+  const motion = useMotion();
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !active) return;
-
-    const reduceMotion = typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) return;
+    if (!canvas || !active || motion.isOff) {
+      const c = canvas?.getContext?.('2d');
+      if (c && canvas) c.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let rafId = 0;
     let width = 0;
     let height = 0;
 
@@ -28,21 +33,37 @@ export default function RainCanvas({ active = true, className = '', dropCount = 
     };
     resize();
 
-    const drops = Array.from({ length: dropCount }, () => ({
+    const targetTotal = clampParticleCount(
+      motion.isExtreme ? Math.max(dropCount + glintCount, Math.round((dropCount + glintCount) * 1.6)) : dropCount + glintCount,
+      motion.effective,
+      motion.isMobile
+    );
+    const glintsNum = glintCount > 0 ? Math.min(Math.max(3, glintCount), Math.floor(targetTotal * 0.35)) : 0;
+    const dropsNum = Math.max(0, targetTotal - glintsNum);
+
+    const drops = Array.from({ length: dropsNum }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
       len: 14 + Math.random() * 24,
-      speed: 0.7 + Math.random() * 1.1,
-      alpha: 0.05 + Math.random() * 0.09
+      speed: 0.75 + Math.random() * 1.15,
+      alpha: 0.06 + Math.random() * 0.1
     }));
 
-    const draw = () => {
-      if (document.hidden) {
-        rafId = 0;
-        return;
-      }
+    const glints = Array.from({ length: glintsNum }, (_, idx) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1.5 + Math.random() * 2.2,
+      vy: 0.22 + Math.random() * 0.42,
+      phase: Math.random() * Math.PI * 2,
+      isNote: idx % 3 === 0,
+      alpha: 0.16 + Math.random() * 0.2
+    }));
+
+    const task = registerCanvasTask((_now, dt) => {
+      const scale = Math.min(2.5, dt / 16.67);
       ctx.clearRect(0, 0, width, height);
       ctx.lineWidth = 1;
+
       for (const d of drops) {
         ctx.strokeStyle = `rgba(34, 211, 238, ${d.alpha})`;
         ctx.beginPath();
@@ -50,32 +71,46 @@ export default function RainCanvas({ active = true, className = '', dropCount = 
         ctx.lineTo(d.x - 3, d.y + d.len);
         ctx.stroke();
 
-        d.y += d.speed;
-        d.x -= d.speed * 0.12;
+        d.y += d.speed * scale;
+        d.x -= d.speed * 0.12 * scale;
         if (d.y > height + 24) {
           d.y = -d.len;
           d.x = Math.random() * (width + 40);
         }
       }
-      rafId = requestAnimationFrame(draw);
-    };
 
-    const handleVisibility = () => {
-      if (!document.hidden && !rafId) {
-        rafId = requestAnimationFrame(draw);
+      if (glints.length) {
+        ctx.font = '12px sans-serif';
+        for (const g of glints) {
+          g.phase += 0.03 * scale;
+          g.y -= g.vy * scale;
+          g.x += Math.sin(g.phase) * 0.25 * scale;
+          if (g.y < -18) {
+            g.y = height + 14;
+            g.x = Math.random() * width;
+          }
+          const pulseAlpha = g.alpha * (0.65 + 0.35 * Math.sin(g.phase * 1.4));
+          ctx.fillStyle = g.isNote
+            ? `rgba(255, 184, 77, ${pulseAlpha.toFixed(3)})`
+            : `rgba(124, 92, 255, ${pulseAlpha.toFixed(3)})`;
+          if (g.isNote) {
+            ctx.fillText('\u266A', g.x, g.y);
+          } else {
+            ctx.beginPath();
+            ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
-    };
+    }, { active: true, element: canvas });
 
-    rafId = requestAnimationFrame(draw);
     window.addEventListener('resize', resize, { passive: true });
-    document.addEventListener('visibilitychange', handleVisibility);
-
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      task.destroy();
       window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [active, dropCount]);
+  }, [active, dropCount, glintCount, motion.effective, motion.isMobile, motion.isOff, motion.isExtreme]);
 
+  if (motion.isOff) return null;
   return <canvas ref={canvasRef} className={`im-rain-canvas ${className}`.trim()} aria-hidden="true" />;
 }

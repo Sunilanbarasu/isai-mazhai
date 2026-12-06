@@ -16,3 +16,10 @@ dist
 style_dump.txt
 getNextTransitionSong_OLD.txt
 .vercel
+
+node_modules
+dist
+.env
+.env.*
+!.env.example
+backups

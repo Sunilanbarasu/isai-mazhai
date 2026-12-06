@@ -32,6 +32,9 @@ Deno.serve(async (req: Request) => {
       body.type === "playlist" || body.searchType === "playlist"
         ? "playlist"
         : "video";
+    const allowedLangs = new Set(["ta", "te", "hi", "ml", "kn", "en"]);
+    const relLangRaw = String(body.relevanceLanguage || "").trim().toLowerCase();
+    const relevanceLanguage = allowedLangs.has(relLangRaw) ? relLangRaw : "ta";
     const maxResults = Math.min(
       Math.max(Number(body.maxResults) || 20, 1),
       25
@@ -50,7 +53,7 @@ Deno.serve(async (req: Request) => {
       type: searchType,
       maxResults: String(maxResults),
       regionCode: "IN",
-      relevanceLanguage: "ta",
+      relevanceLanguage,
       key: apiKey,
     });
 

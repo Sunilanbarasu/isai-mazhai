@@ -1,5 +1,12 @@
 # Changelog
 
+## Midnight Rain — Violet Aurora & Multi-Source Discovery (2026-12-06)
+
+- Refined `src/design-tokens.css`, `src/UiKit.jsx`, `public/manifest.webmanifest`, and `src/style.css` to the **Violet Aurora** palette (`#070A12` / `#0D1322` / `#131B2F` / `#1A2440` surfaces, `#6366F1` -> `#8B5CF6` -> `#22D3EE` gradient accents, `html { scroll-behavior: smooth }`, CSS play/pause morphing, modal spring entrance, reduced-motion overrides, and `visibilitychange` background animation pause).
+- Added Hero Spotlight card, Featured Albums carousel (`playAlbumTracks` queueing remaining album tracks cleanly), and **Trending Tamil Songs & Indian Languages** / **Mood-Based Playlists & International Hits** discovery sections to `src/HomeDashboard.jsx` (derived strictly from real library/global metadata).
+- Added a **Listening Trends (By Day of Week)** chart to `src/components/WrappedStats.jsx` derived from actual playback history.
+- Connected `beforeinstallprompt` / `appinstalled` PWA install prompt triggers cleanly in `src/main.jsx` (Avatar Menu and Backup & Account).
+
 ## Midnight Rain UI/UX Upgrade & Polish (2026-12-06)
 
 ### Design System & Shell

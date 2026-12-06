@@ -1,10 +1,12 @@
 {
   "name": "Isai Mazhai",
   "short_name": "Isai Mazhai",
+  "description": "Personal cloud music library and multi-source streaming platform.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b1220",
-  "theme_color": "#0b1220",
+  "orientation": "portrait-primary",
+  "background_color": "#070A12",
+  "theme_color": "#070A12",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -110,10 +110,10 @@ export function Skeleton({ width = '100%', height = 14, radius = 8, className = 
   );
 }
 
-export function EqualizerBars({ playing = true, size = 'sm' }) {
+export function EqualizerBars({ playing = true, size = 'sm', className = '' }) {
   return (
     <span
-      className={`im-eq-bars im-eq-${size} ${playing ? 'is-playing' : 'is-paused'}`}
+      className={`im-eq-bars im-eq-${size} ${playing ? 'is-playing' : 'is-paused'} ${className}`.trim()}
       aria-hidden="true"
     >
       <i />

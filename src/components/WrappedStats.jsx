@@ -5,6 +5,21 @@ import { cleanTrackTitle } from '../utils/metadata.js';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+function cleanReliableArtist(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  let s = raw
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
+    .replace(/\b(shorts?|official(\s*(video|audio|channel|music))?|vevo|topic|records?|music\s*channel|lyrics?)\b/gi, ' ')
+    .replace(/[|•·#]+/g, ' ')
+    .replace(/\s*-\s*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s || s.length < 2 || /^(unknown|various(\s+artists)?|isai\s*mazhai|youtube|track\s*\d*)$/i.test(s) || /^\d+$/.test(s)) {
+    return '';
+  }
+  return s;
+}
+
 export default function WrappedStats({
   songs = [],
   historyItems = [],
@@ -52,8 +67,8 @@ export default function WrappedStats({
     const artistMap = new Map();
     for (const { song, count } of songRankMap.values()) {
       const clean = cleanTrackTitle(song.title || song.filename, song.artist || '');
-      const artistName = (clean.artist || '').trim();
-      if (!artistName || /^unknown/i.test(artistName)) continue;
+      const artistName = cleanReliableArtist(song.artist) || cleanReliableArtist(clean.artist);
+      if (!artistName) continue;
       artistMap.set(artistName, (artistMap.get(artistName) || 0) + count);
     }
     const topArtists = [...artistMap.entries()]
@@ -90,6 +105,7 @@ export default function WrappedStats({
       playlistCount: playlists.length,
       diaryCount: diaryEntries.length,
       mostActiveDay,
+      dayTrend: WEEKDAYS.map((day, idx) => ({ day: day.slice(0, 3), count: dayBuckets[idx] })),
       topSongs,
       topArtists,
       sourceCounts
@@ -154,6 +170,7 @@ export default function WrappedStats({
               <div className="im-wrapped-rank-list">
                 {stats.topSongs.map(({ song, count }, idx) => {
                   const cleaned = cleanTrackTitle(song.title || song.filename, song.artist || '');
+                  const subClean = cleanReliableArtist(cleaned.artist) || cleanTrackTitle(song.album || song.filename || '').album || 'Personal Library';
                   return (
                     <button
                       type="button"
@@ -165,7 +182,7 @@ export default function WrappedStats({
                       <TrackArtwork track={{ ...song, title: cleaned.title }} size={40} />
                       <span className="im-rank-meta">
                         <b>{cleaned.title}</b>
-                        <small>{cleaned.artist || song.filename || 'Isai Mazhai'}</small>
+                        <small>{subClean}</small>
                       </span>
                       <span className="im-rank-count">{count} {count === 1 ? 'play' : 'plays'}</span>
                     </button>
@@ -174,9 +191,9 @@ export default function WrappedStats({
               </div>
             </section>
 
-            <section className="im-pref-card">
+            <section className="im-pref-card im-wrapped-artists-card">
               <h3><Disc3 size={16} /> Top Artists</h3>
-              {stats.topArtists.length > 0 ? (
+              {stats.topArtists.length >= 3 ? (
                 <div className="im-wrapped-bars">
                   {stats.topArtists.map(([artist, plays]) => {
                     const max = stats.topArtists[0][1] || 1;
@@ -197,10 +214,30 @@ export default function WrappedStats({
               ) : (
                 <EmptyState
                   compact
-                  title="No artist tags yet"
-                  description="Add artist names via inline edit to unlock your top artist breakdown."
+                  title="Not enough artist data yet"
+                  description="Add clean artist names using inline edit in Your Library (at least 3 artists) to unlock this breakdown."
                 />
               )}
+
+              <div className="im-wrapped-weekday-embed">
+                <h4><Calendar size={14} /> Plays by weekday</h4>
+                {(() => {
+                  const maxDay = Math.max(1, ...stats.dayTrend.map(d => d.count));
+                  return (
+                    <div className="im-wrapped-trend-bars">
+                      {stats.dayTrend.map(d => (
+                        <div key={d.day} className="im-trend-col">
+                          <span className="im-trend-val">{d.count}</span>
+                          <div className="im-trend-track">
+                            <span style={{ height: `${Math.max(8, Math.round((d.count / maxDay) * 100))}%` }} />
+                          </div>
+                          <small>{d.day}</small>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
 
               <div className="im-wrapped-summary-foot">
                 <span>Playlists: <b>{stats.playlistCount}</b></span>

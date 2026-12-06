@@ -3,26 +3,20 @@ import { MoreHorizontal } from 'lucide-react';
 import { EmptyState, SkeletonCards, TrackArtwork } from './UiKit.jsx';
 import { Tabs } from './components/Primitives.jsx';
 import { cleanTrackTitle } from './utils/metadata.js';
-
-const decode = s => String(s || '')
-  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-  .replace(/&quot;/g, '"')
-  .replace(/&apos;/g, "'")
-  .replace(/&lt;/g, '<')
-  .replace(/&gt;/g, '>')
-  .replace(/&amp;/g, '&');
-
-const isShort = v => {
-  const title = String(v?.title || '');
-  const desc = String(v?.description || '');
-  const watchUrl = String(v?.watchUrl || '');
-  const dur = Number(v?.durationSeconds || 0);
-  if (/#shorts?\b/i.test(title) || /#shorts?\b/i.test(desc)) return true;
-  if (/youtube\.com\/shorts\//i.test(watchUrl)) return true;
-  if (dur > 0 && dur < 75) return true;
-  return false;
-};
+import {
+  LANGUAGE_OPTIONS,
+  PROVIDER_META,
+  decodeHtmlEntities,
+  parseSpotifyInput,
+  resolveSpotifyInput,
+  searchAllProviders,
+  searchArchiveProvider,
+  searchAudiusProvider,
+  searchItunesProvider,
+  searchJamendoProvider,
+  searchSpotifyProvider,
+  searchYouTubeProvider
+} from './providers/musicProviders.js';
 
 const AUDIO_EXT_BY_MIME = {
   'audio/mpeg': 'mp3',
@@ -66,50 +60,6 @@ export function getAudiusDownloadEligibility(track) {
   return { eligible: true, reason: 'Authorized for download by artist.' };
 }
 
-function normalizeAudiusTrack(track) {
-  const base = track._audiusBase || 'https://discoveryprovider.audius.co/v1';
-  const title = decode(track.title) || 'Untitled track';
-  const artist = decode(track.user?.name) || 'Audius artist';
-  const artwork = track.artwork?.['480x480'] || track.artwork?.['150x150'] || '';
-  return {
-    id: `online-audius-${track.id}`,
-    audiusId: track.id,
-    source: 'audius',
-    _isOnline: true,
-    _source: 'Audius',
-    _audiusBase: base,
-    title,
-    artist,
-    album: track.genre || null,
-    artwork,
-    duration: Number(track.duration) || 0,
-    filename: `${title}.mp3`,
-    storage_path: `${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`,
-    is_downloadable: track.is_downloadable === true,
-    is_download_gated: track.is_download_gated === true,
-    access: track.access || null,
-    download: track.download || null
-  };
-}
-
-function normalizeYouTubeItem(item, isList) {
-  const ytId = isList ? item.playlistId : item.videoId;
-  const title = decode(item.title) || (isList ? 'Untitled playlist' : 'Untitled song');
-  const artist = decode(item.channelTitle) || 'YouTube';
-  return {
-    id: `online-youtube-${isList ? 'list-' : ''}${ytId}`,
-    youtubeId: ytId,
-    isPlaylist: !!isList,
-    source: 'youtube',
-    _isOnline: true,
-    _source: isList ? 'YouTube Playlist' : 'YouTube',
-    title,
-    artist,
-    artwork: item.thumbnail || '',
-    duration: Number(item.durationSeconds) || 0
-  };
-}
-
 const PlayIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
     <path d="M8 5v14l11-7z" fill="currentColor" />
@@ -123,18 +73,23 @@ const PauseIcon = () => (
   </svg>
 );
 
-const SaveIcon = () => (
-  <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-    <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-  </svg>
-);
-
 const SearchIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
     <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" fill="none" />
     <path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
+
+const SECTION_TABS = [
+  { value: 'youtube-songs', label: 'YouTube' },
+  { value: 'youtube-playlists', label: 'YT Playlists' },
+  { value: 'spotify', label: 'Spotify' },
+  { value: 'audius', label: 'Audius' },
+  { value: 'jamendo', label: 'Jamendo' },
+  { value: 'itunes', label: 'iTunes' },
+  { value: 'archive', label: 'Archive' },
+  { value: 'all', label: 'All' }
+];
 
 export default function OnlineMusic({
   open,
@@ -151,11 +106,20 @@ export default function OnlineMusic({
   onSongSaved
 }) {
   const [onlineQuery, setOnlineQuery] = useState('');
-  const [source, setSource] = useState('youtube');
-  const [kind, setKind] = useState('songs');
-  const [onlineTracks, setOnlineTracks] = useState([]);
-  const [youtubeVideos, setYoutubeVideos] = useState([]);
-  const [youtubePlaylists, setYoutubePlaylists] = useState([]);
+  const [activeSection, setActiveSection] = useState('youtube-songs');
+  const [language, setLanguage] = useState('all');
+
+  const [resultsBySection, setResultsBySection] = useState({
+    'youtube-songs': [],
+    'youtube-playlists': [],
+    spotify: [],
+    audius: [],
+    jamendo: [],
+    itunes: [],
+    archive: [],
+    all: []
+  });
+  const [providerWarnings, setProviderWarnings] = useState([]);
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [onlineError, setOnlineError] = useState('');
   const [playlistUnavailable, setPlaylistUnavailable] = useState(false);
@@ -171,10 +135,6 @@ export default function OnlineMusic({
     return () => window.removeEventListener('click', close);
   }, [openMenuId]);
 
-  const activeSection = source === 'audius'
-    ? 'audius-songs'
-    : (kind === 'playlists' ? 'youtube-playlists' : 'youtube-songs');
-
   const savedFingerprintSet = useMemo(() => {
     const set = new Set();
     librarySongs.forEach(s => {
@@ -183,12 +143,13 @@ export default function OnlineMusic({
     return set;
   }, [librarySongs]);
 
-  function isTrackAlreadySaved(track) {
-    if (!track?.id) return false;
-    if (savedIds.includes(track.id)) return true;
-    if (savedFingerprintSet.has(`audius:${track.id}`)) return true;
-    const normTitle = decode(track.title || '').trim().toLowerCase();
-    const normArtist = decode(track.user?.name || '').trim().toLowerCase();
+  function isTrackAlreadySaved(rawTrack) {
+    const tid = rawTrack?.audiusId || rawTrack?.id;
+    if (!tid) return false;
+    if (savedIds.includes(tid)) return true;
+    if (savedFingerprintSet.has(`audius:${tid}`)) return true;
+    const normTitle = decodeHtmlEntities(rawTrack.title || '').trim().toLowerCase();
+    const normArtist = decodeHtmlEntities(rawTrack.user?.name || rawTrack.artist || '').trim().toLowerCase();
     if (normTitle && normArtist) {
       return librarySongs.some(s =>
         !s.deleted_at &&
@@ -199,162 +160,141 @@ export default function OnlineMusic({
     return false;
   }
 
-  async function searchAudius(query = onlineQuery) {
-    const term = query.trim();
+  async function runSearch(sectionArg = activeSection, queryArg = onlineQuery, langArg = language) {
+    const term = queryArg.trim();
     if (!term) {
-      setOnlineError('Enter a song, artist or genre to explore.');
+      setOnlineError('Enter a song, movie, singer name, or paste an open.spotify.com URL.');
       return;
     }
-    setOnlineBusy(true);
-    setOnlineError('');
-    setNotice('');
-    setOnlineTracks([]);
-    try {
-      const bases = ['https://discoveryprovider.audius.co/v1', 'https://api.audius.co/v1'];
-      let tracks = null;
-      let lastError = null;
-      for (const base of bases) {
-        try {
-          const url = `${base}/tracks/search?query=${encodeURIComponent(term)}&limit=24&app_name=isai_mazhai`;
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          if (!response.ok) throw new Error(`Audius returned ${response.status}`);
-          const json = await response.json();
-          if (!Array.isArray(json.data)) throw new Error('Unexpected Audius response');
-          tracks = json.data.map(track => ({ ...track, _audiusBase: base }));
-          break;
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      if (!tracks) throw lastError || new Error('Audius is unavailable right now.');
-      setOnlineTracks(tracks);
-      if (!tracks.length) setOnlineError('No Audius songs found. Try another search.');
-    } catch (error) {
-      setOnlineError(error.message || 'Could not connect to Audius. Please try again.');
-    } finally {
-      setOnlineBusy(false);
-    }
-  }
 
-  async function searchYouTube(kindArg = kind, query = onlineQuery) {
-    const term = query.trim();
-    if (!term) {
-      setOnlineError('Enter a song, artist or movie name.');
-      return;
-    }
-    if (!supabase) {
-      setOnlineError('Supabase is not connected. Please sign in and try again.');
-      return;
-    }
-    const wantPlaylists = kindArg === 'playlists';
+    setOpenMenuId(null);
     setOnlineBusy(true);
     setOnlineError('');
     setPlaylistUnavailable(false);
+    setProviderWarnings([]);
     setNotice('');
-    if (wantPlaylists) setYoutubePlaylists([]);
-    else setYoutubeVideos([]);
+
     try {
-      const { data, error } = await supabase.functions.invoke('youtube-search', {
-        body: { query: term, maxResults: 24, type: wantPlaylists ? 'playlist' : 'video' }
-      });
-      if (wantPlaylists) {
-        if (error || data?.error || !Array.isArray(data?.playlists)) {
-          console.warn(
-            '[OnlineMusic] Playlist search unavailable (falling back to YouTube songs):',
-            error?.message || data?.error || 'Response missing playlists array'
-          );
-          const fallback = await supabase.functions.invoke('youtube-search', {
-            body: { query: term, maxResults: 24, type: 'video' }
-          });
-          if (!fallback.error && Array.isArray(fallback.data?.videos)) {
-            const clean = fallback.data.videos.filter(v => v.videoId && !isShort(v));
-            setYoutubeVideos(clean);
-            setKind('songs');
-            setPlaylistUnavailable(true);
-            return;
-          }
-          setPlaylistUnavailable(true);
+      // Handle pasted Spotify URLs directly from any tab
+      if (parseSpotifyInput(term)) {
+        const direct = await resolveSpotifyInput(term);
+        if (direct) {
+          setResultsBySection(prev => ({ ...prev, spotify: [direct], all: [direct] }));
+          setActiveSection('spotify');
           return;
         }
-        setYoutubePlaylists(data.playlists);
-        if (!data.playlists.length) setOnlineError('No YouTube playlists found. Try another search.');
-      } else {
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
-        if (!Array.isArray(data?.videos)) throw new Error('Unexpected YouTube search response.');
-        const clean = data.videos.filter(v => v.videoId && !isShort(v));
-        setYoutubeVideos(clean);
-        if (!clean.length) setOnlineError('No YouTube songs found (Shorts filtered out). Try another search.');
+      }
+
+      if (sectionArg === 'youtube-playlists') {
+        try {
+          const res = await searchYouTubeProvider({ query: term, language: langArg, type: 'playlist', supabase });
+          if (res.status === 'ok') {
+            setResultsBySection(prev => ({ ...prev, 'youtube-playlists': res.playlists || [] }));
+            if (!(res.playlists || []).length) setOnlineError('No YouTube playlists found. Try another search.');
+            return;
+          }
+          if (res.warning) {
+            setProviderWarnings([{ provider: 'YouTube Playlists', message: res.warning }]);
+          }
+        } catch (err) {
+          console.warn('[OnlineMusic] Playlist search fallback triggered:', err?.message || err);
+        }
+        // Fallback to songs cleanly without exposing technical error message
+        setPlaylistUnavailable(true);
+        const fallback = await searchYouTubeProvider({ query: term, language: langArg, type: 'video', supabase }).catch(() => ({ items: [] }));
+        setResultsBySection(prev => ({ ...prev, 'youtube-songs': fallback.items || [] }));
+        setActiveSection('youtube-songs');
+        return;
+      }
+
+      if (sectionArg === 'youtube-songs') {
+        const res = await searchYouTubeProvider({ query: term, language: langArg, type: 'video', supabase });
+        setResultsBySection(prev => ({ ...prev, 'youtube-songs': res.items || [] }));
+        if (res.warning) setProviderWarnings([{ provider: 'YouTube', message: res.warning }]);
+        else if (!(res.items || []).length) setOnlineError('No YouTube songs found. Try another search.');
+        return;
+      }
+
+      if (sectionArg === 'spotify') {
+        const res = await searchSpotifyProvider({ query: term, language: langArg, supabase });
+        setResultsBySection(prev => ({ ...prev, spotify: res.items || [] }));
+        if (res.warning) setProviderWarnings([{ provider: 'Spotify', message: res.warning }]);
+        return;
+      }
+
+      if (sectionArg === 'audius') {
+        const res = await searchAudiusProvider({ query: term, language: langArg });
+        setResultsBySection(prev => ({ ...prev, audius: res.items || [] }));
+        if (!(res.items || []).length) setOnlineError('No Audius songs found. Try another query.');
+        return;
+      }
+
+      if (sectionArg === 'jamendo') {
+        const res = await searchJamendoProvider({ query: term, language: langArg });
+        setResultsBySection(prev => ({ ...prev, jamendo: res.items || [] }));
+        if (res.warning) setProviderWarnings([{ provider: 'Jamendo', message: res.warning }]);
+        else if (!(res.items || []).length) setOnlineError('No Jamendo tracks found. Try another search.');
+        return;
+      }
+
+      if (sectionArg === 'itunes') {
+        const res = await searchItunesProvider({ query: term, language: langArg });
+        setResultsBySection(prev => ({ ...prev, itunes: res.items || [] }));
+        if (!(res.items || []).length) setOnlineError('No Apple iTunes previews found.');
+        return;
+      }
+
+      if (sectionArg === 'archive') {
+        const res = await searchArchiveProvider({ query: term, language: langArg });
+        setResultsBySection(prev => ({ ...prev, archive: res.items || [] }));
+        if (!(res.items || []).length) setOnlineError('No Internet Archive audio items found.');
+        return;
+      }
+
+      // 'all' multi-provider concurrent search via Promise.allSettled
+      const { results, warnings } = await searchAllProviders({
+        query: term,
+        language: langArg,
+        provider: 'all',
+        supabase
+      });
+      setResultsBySection(prev => ({ ...prev, all: results || [] }));
+      setProviderWarnings(warnings || []);
+      if (!(results || []).length && !(warnings || []).length) {
+        setOnlineError('No playable tracks found across enabled providers.');
       }
     } catch (error) {
-      if (wantPlaylists) {
-        console.warn('[OnlineMusic] YouTube playlist search failed:', error);
-        setPlaylistUnavailable(true);
-      } else {
-        console.error('[OnlineMusic] YouTube search failed:', error);
-        setOnlineError(error.message || 'YouTube search failed. Please try again.');
-      }
+      console.error('[OnlineMusic] Search error:', error);
+      setOnlineError(error?.message || 'Online search failed. Please try again.');
     } finally {
       setOnlineBusy(false);
-    }
-  }
-
-  function searchOnline() {
-    setOpenMenuId(null);
-    if (source === 'youtube') {
-      if (kind === 'songs') setYoutubeVideos([]);
-      else setYoutubePlaylists([]);
-      searchYouTube(kind);
-    } else {
-      searchAudius();
     }
   }
 
   function selectSection(section) {
     setOnlineError('');
     setPlaylistUnavailable(false);
+    setProviderWarnings([]);
     setNotice('');
     setOpenMenuId(null);
-    if (section === 'youtube-songs') {
-      setSource('youtube');
-      setKind('songs');
-      if (onlineQuery.trim() && !youtubeVideos.length) searchYouTube('songs');
-    } else if (section === 'youtube-playlists') {
-      setSource('youtube');
-      setKind('playlists');
-      if (onlineQuery.trim() && !youtubePlaylists.length) searchYouTube('playlists');
-    } else {
-      setSource('audius');
-      if (onlineQuery.trim() && !onlineTracks.length) searchAudius();
+    setActiveSection(section);
+    if (onlineQuery.trim() && !(resultsBySection[section] || []).length) {
+      runSearch(section, onlineQuery, language);
     }
   }
 
-  async function playAudiusTrack(track) {
-    if (!track?.id || !onPlayTrack) return;
-    const normalized = normalizeAudiusTrack(track);
-    if (currentTrack?.id === normalized.id && isPlaying) {
+  async function playNormalizedItem(item) {
+    if (!item || !onPlayTrack) return;
+    if (currentTrack?.id === item.id && isPlaying) {
       onPauseTrack?.();
       return;
     }
     try {
       setOnlineError('');
-      await onPlayTrack(normalized);
+      await onPlayTrack(item);
     } catch (error) {
-      setOnlineError(error?.message || 'Playback failed. This track may not be streamable in your region.');
+      setOnlineError(error?.message || 'Playback failed for this item.');
     }
-  }
-
-  async function playYouTubeItem(item, isList) {
-    const ytId = isList ? item?.playlistId : item?.videoId;
-    if (!ytId) return;
-    if (isList ? !/^[a-zA-Z0-9_-]{10,64}$/.test(ytId) : !/^[a-zA-Z0-9_-]{11}$/.test(ytId)) return;
-    const normalized = normalizeYouTubeItem(item, isList);
-    if (currentTrack?.id === normalized.id && isPlaying) {
-      onPauseTrack?.();
-      return;
-    }
-    setOnlineError('');
-    await onPlayTrack?.(normalized);
   }
 
   function handleQueueAction(normalized, mode) {
@@ -369,23 +309,21 @@ export default function OnlineMusic({
     }
   }
 
-  async function fetchAuthorizedAudiusDownload(track) {
-    const base = track._audiusBase || 'https://discoveryprovider.audius.co/v1';
+  async function fetchAuthorizedAudiusDownload(rawTrack) {
+    const base = rawTrack._audiusBase || 'https://discoveryprovider.audius.co/v1';
     const candidates = [];
-    if (track.download?.url) {
-      candidates.push(track.download.url);
-      if (Array.isArray(track.download.mirrors)) {
+    if (rawTrack.download?.url) {
+      candidates.push(rawTrack.download.url);
+      if (Array.isArray(rawTrack.download.mirrors)) {
         try {
-          const parsed = new URL(track.download.url);
-          track.download.mirrors.forEach(mirror => {
+          const parsed = new URL(rawTrack.download.url);
+          rawTrack.download.mirrors.forEach(mirror => {
             candidates.push(`${String(mirror).replace(/\/+$/, '')}${parsed.pathname}${parsed.search}`);
           });
-        } catch {
-          // Ignore malformed mirror URL
-        }
+        } catch {}
       }
     }
-    candidates.push(`${base}/tracks/${encodeURIComponent(track.id)}/download?app_name=isai_mazhai`);
+    candidates.push(`${base}/tracks/${encodeURIComponent(rawTrack.id)}/download?app_name=isai_mazhai`);
 
     let lastErr = null;
     for (const downloadUrl of candidates) {
@@ -412,26 +350,26 @@ export default function OnlineMusic({
     throw lastErr || new Error('Could not download this authorized track.');
   }
 
-  async function saveAudius(track) {
-    if (!track?.id) return;
-    if (savingIds.includes(track.id)) return;
+  async function saveAudius(item) {
+    const rawTrack = item?._rawAudius || item;
+    const tid = rawTrack?.id;
+    if (!tid || savingIds.includes(tid)) return;
     if (!supabase) {
-      setOnlineError('Supabase is not connected.');
+      setOnlineError('Please sign in to save tracks to your cloud library.');
       return;
     }
 
-    const eligibility = getAudiusDownloadEligibility(track);
+    const eligibility = getAudiusDownloadEligibility(rawTrack);
     if (!eligibility.eligible) {
       setOnlineError(eligibility.reason);
       return;
     }
-
-    if (isTrackAlreadySaved(track)) {
-      setNotice(`Already in your library: ${decode(track.title) || 'Track'}`);
+    if (isTrackAlreadySaved(rawTrack)) {
+      setNotice(`Already in your library: ${decodeHtmlEntities(rawTrack.title) || 'Track'}`);
       return;
     }
 
-    setSavingIds(ids => (ids.includes(track.id) ? ids : [...ids, track.id]));
+    setSavingIds(ids => [...ids, tid]);
     setOnlineError('');
     setNotice('');
 
@@ -442,7 +380,7 @@ export default function OnlineMusic({
       const uid = userData?.user?.id;
       if (!uid) throw new Error('Please sign in to save songs to your library.');
 
-      const fingerprint = `audius:${track.id}`;
+      const fingerprint = `audius:${tid}`;
       const { data: existingRows, error: dupErr } = await supabase
         .from('songs')
         .select('id')
@@ -452,23 +390,22 @@ export default function OnlineMusic({
 
       if (dupErr) throw dupErr;
       if (existingRows && existingRows.length > 0) {
-        setSavedIds(ids => (ids.includes(track.id) ? ids : [...ids, track.id]));
-        setNotice(`Already in your library: ${decode(track.title) || 'Track'}`);
+        setSavedIds(ids => [...ids, tid]);
+        setNotice(`Already in your library: ${decodeHtmlEntities(rawTrack.title) || 'Track'}`);
         return;
       }
 
-      const { blob, contentType } = await fetchAuthorizedAudiusDownload(track);
-
-      const title = decode(track.title) || 'Untitled track';
-      const artist = decode(track.user?.name) || 'Audius artist';
-      const origExtMatch = String(track.orig_filename || '').match(/\.([a-z0-9]{2,5})$/i);
+      const { blob, contentType } = await fetchAuthorizedAudiusDownload(rawTrack);
+      const title = decodeHtmlEntities(rawTrack.title) || 'Untitled track';
+      const artist = decodeHtmlEntities(rawTrack.user?.name || item.artist) || 'Audius artist';
+      const origExtMatch = String(rawTrack.orig_filename || '').match(/\.([a-z0-9]{2,5})$/i);
       const mimeKey = String(contentType || '').split(';')[0].trim().toLowerCase();
       const ext = (origExtMatch && origExtMatch[1].toLowerCase()) || AUDIO_EXT_BY_MIME[mimeKey] || 'mp3';
       const safe = `${artist} - ${title}`
         .replace(/[^a-zA-Z0-9 _.-]/g, '')
         .trim()
         .replace(/\s+/g, '_')
-        .slice(0, 90) || `audius_${track.id}`;
+        .slice(0, 90) || `audius_${tid}`;
       const filename = `${safe}.${ext}`;
       const path = `${uid}/${crypto.randomUUID()}-${filename}`;
 
@@ -484,9 +421,9 @@ export default function OnlineMusic({
         user_id: uid,
         title,
         artist,
-        album: track.genre || null,
+        album: rawTrack.genre || null,
         filename,
-        duration: Math.round(Number(track.duration) || 0),
+        duration: Math.round(Number(rawTrack.duration) || 0),
         folder_id: null,
         storage_path: path,
         fingerprint,
@@ -501,10 +438,8 @@ export default function OnlineMusic({
         throw ins.error;
       }
 
-      setSavedIds(ids => (ids.includes(track.id) ? ids : [...ids, track.id]));
-      if (onSongSaved) {
-        await onSongSaved(ins.data || row, blob);
-      }
+      setSavedIds(ids => [...ids, tid]);
+      if (onSongSaved) await onSongSaved(ins.data || row, blob);
       window.dispatchEvent(new Event('im-songs-changed'));
       setNotice(`Saved to your cloud library: ${title}`);
     } catch (error) {
@@ -513,248 +448,168 @@ export default function OnlineMusic({
       }
       setOnlineError('Save failed: ' + (error?.message || error));
     } finally {
-      setSavingIds(ids => ids.filter(id => id !== track.id));
+      setSavingIds(ids => ids.filter(id => id !== tid));
     }
   }
 
   if (!open) return null;
 
-  const activeListLength = activeSection === 'youtube-songs'
-    ? youtubeVideos.length
-    : activeSection === 'youtube-playlists'
-      ? youtubePlaylists.length
-      : onlineTracks.length;
-
-  const sectionTabs = [
-    { value: 'youtube-songs', label: `YouTube Songs${youtubeVideos.length ? ` (${youtubeVideos.length})` : ''}` },
-    { value: 'youtube-playlists', label: `YouTube Playlists${youtubePlaylists.length ? ` (${youtubePlaylists.length})` : ''}` },
-    { value: 'audius-songs', label: `Audius Songs${onlineTracks.length ? ` (${onlineTracks.length})` : ''}` }
-  ];
-
-  const renderCardMenu = (normalized, extra = null) => (
-    <div className="im-online-menu-wrap" onClick={e => e.stopPropagation()}>
-      <button
-        type="button"
-        className="im-online-more-btn"
-        title="More options"
-        aria-label={`Options for ${normalized.title}`}
-        aria-expanded={openMenuId === normalized.id}
-        onClick={() => setOpenMenuId(id => (id === normalized.id ? null : normalized.id))}
-      >
-        <MoreHorizontal size={17} />
-      </button>
-      {openMenuId === normalized.id && (
-        <div className="im-online-card-menu im-glass" role="menu">
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpenMenuId(null);
-              handleQueueAction(normalized, 'next');
-            }}
-          >
-            Play Next
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpenMenuId(null);
-              handleQueueAction(normalized, 'add');
-            }}
-          >
-            Add to Queue
-          </button>
-          {extra}
-        </div>
-      )}
-    </div>
-  );
+  const items = resultsBySection[activeSection] || [];
 
   return (
     <div className="im-online-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose?.(); }}>
       <section className="im-online-page im-glass">
         <header className="im-online-header">
           <div>
-            <span className="im-online-kicker">ISAI MAZHAI &middot; DISCOVER</span>
+            <span className="im-online-kicker">ISAI MAZHAI &middot; MULTI-SOURCE DISCOVER</span>
             <h2>Online Music</h2>
-            <p>Discover Tamil songs, playlists and independent music.</p>
+            <p>YouTube, Official Spotify Embeds, Audius, Jamendo, Apple iTunes &amp; Internet Archive.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close Online Music">&times;</button>
         </header>
 
         <Tabs
-          items={sectionTabs}
+          items={SECTION_TABS}
           value={activeSection}
           onChange={selectSection}
-          ariaLabel="Online music sections"
+          ariaLabel="Music providers"
         />
 
-        <div className="im-online-searchbar">
-          <span><SearchIcon /></span>
-          <input
-            value={onlineQuery}
-            onChange={e => setOnlineQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') searchOnline(); }}
-            placeholder={
-              activeSection === 'youtube-songs'
-                ? 'Search Tamil songs, movies or singers...'
-                : activeSection === 'youtube-playlists'
-                  ? 'Search YouTube playlists, jukeboxes or singers...'
-                  : 'Search Audius song, artist or genre...'
-            }
-          />
-          <button disabled={onlineBusy} onClick={searchOnline}>
-            {onlineBusy ? 'Searching...' : 'Search'}
-          </button>
+        <div className="im-online-searchbar-row">
+          <div className="im-online-searchbar">
+            <span><SearchIcon /></span>
+            <input
+              value={onlineQuery}
+              onChange={e => setOnlineQuery(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') runSearch(activeSection); }}
+              placeholder={
+                activeSection === 'spotify'
+                  ? 'Search or paste any open.spotify.com/track/... URL...'
+                  : 'Search Tamil, Telugu, Hindi, Malayalam, Kannada or English songs...'
+              }
+            />
+            <button disabled={onlineBusy} onClick={() => runSearch(activeSection)}>
+              {onlineBusy ? 'Searching...' : 'Search'}
+            </button>
+          </div>
+          <select
+            className="im-online-lang-select"
+            aria-label="Filter language"
+            value={language}
+            onChange={e => {
+              const nextLang = e.target.value;
+              setLanguage(nextLang);
+              if (onlineQuery.trim()) runSearch(activeSection, onlineQuery, nextLang);
+            }}
+          >
+            {LANGUAGE_OPTIONS.map(l => (
+              <option key={l.value} value={l.value}>{l.label}</option>
+            ))}
+          </select>
         </div>
 
         {playlistUnavailable && (
           <div className="im-online-fallback-banner" role="status">
-            <span>Playlist search is temporarily unavailable{youtubeVideos.length > 0 ? ' \u2014 showing songs instead.' : '.'}</span>
+            <span>Playlist search is temporarily unavailable &mdash; showing songs instead.</span>
             <button
               type="button"
               className="im-online-retry-btn"
-              onClick={() => searchYouTube('playlists')}
+              onClick={() => runSearch('youtube-playlists')}
               disabled={onlineBusy}
             >
               Retry
             </button>
           </div>
         )}
+
+        {providerWarnings.length > 0 && (
+          <div className="im-provider-warnings" role="status">
+            {providerWarnings.map((w, i) => (
+              <div key={`${w.provider}-${i}`} className="im-provider-warn-item">
+                <b>{w.provider}:</b> {w.message}
+              </div>
+            ))}
+          </div>
+        )}
+
         {onlineError && <div className="jam-online-error" role="alert">{onlineError}</div>}
         {notice && <div className="im-online-notice" role="status">{notice}</div>}
 
         <div className="im-online-results">
-          {!onlineBusy && activeListLength > 0 && (
+          {!onlineBusy && items.length > 0 && (
             <div className="im-online-grid">
-              {activeSection === 'youtube-songs' && youtubeVideos.map((video, idx) => {
-                const normalized = normalizeYouTubeItem(video, false);
-                const cleaned = cleanTrackTitle(normalized.title, normalized.artist);
-                const active = currentTrack?.id === normalized.id;
-                const queued = smartQueue.some(q => q.id === normalized.id);
+              {items.map((item, idx) => {
+                const cleaned = cleanTrackTitle(item.title, item.artist, item.album || '');
+                const active = currentTrack?.id === item.id;
+                const queued = smartQueue.some(q => q.id === item.id);
+                const src = item.source || 'youtube';
+                const providerLabel = item.isPlaylist ? 'Playlist' : (PROVIDER_META[src]?.label || src);
+                const rawAudius = item._rawAudius || item;
+                const audiusElig = src === 'audius' ? getAudiusDownloadEligibility(rawAudius) : null;
+                const saved = src === 'audius' ? isTrackAlreadySaved(rawAudius) : false;
+                const saving = src === 'audius' ? savingIds.includes(rawAudius?.id) : false;
+
                 return (
                   <article
                     className={`im-online-card im-stagger-item ${active ? 'is-playing' : ''}`}
                     style={{ '--stagger': Math.min(idx, 11) }}
-                    key={video.videoId}
+                    key={item.id}
                   >
                     <div className="im-online-card-art">
-                      <TrackArtwork track={{ ...normalized, title: cleaned.title }} size={180} className="im-online-cover" />
+                      <TrackArtwork track={{ ...item, title: cleaned.title }} size={180} className="im-online-cover" />
                       <button
                         type="button"
                         className="im-online-play-fab"
                         title={active && isPlaying ? 'Pause' : 'Play'}
                         aria-label={active && isPlaying ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
-                        onClick={() => playYouTubeItem(video, false)}
+                        onClick={() => playNormalizedItem(item)}
                       >
                         {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
                       </button>
                     </div>
                     <div className="im-online-card-body">
                       <div className="im-online-card-top">
-                        <strong className="im-clamp-2" title={normalized.title}>{cleaned.title}</strong>
-                        {renderCardMenu(normalized)}
+                        <strong className="im-clamp-2" title={item.title}>{cleaned.title}</strong>
+                        <div className="im-online-menu-wrap" onClick={e => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="im-online-more-btn"
+                            title="More options"
+                            aria-label={`Options for ${cleaned.title}`}
+                            aria-expanded={openMenuId === item.id}
+                            onClick={() => setOpenMenuId(id => (id === item.id ? null : item.id))}
+                          >
+                            <MoreHorizontal size={17} />
+                          </button>
+                          {openMenuId === item.id && (
+                            <div className="im-online-card-menu im-glass" role="menu">
+                              <button type="button" role="menuitem" onClick={() => { setOpenMenuId(null); handleQueueAction(item, 'next'); }}>
+                                Play Next
+                              </button>
+                              <button type="button" role="menuitem" onClick={() => { setOpenMenuId(null); handleQueueAction(item, 'add'); }}>
+                                Add to Queue
+                              </button>
+                              {src === 'audius' && audiusElig?.eligible && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={saved || saving}
+                                  onClick={() => { setOpenMenuId(null); saveAudius(item); }}
+                                >
+                                  {saved ? 'Saved to Library' : saving ? 'Saving...' : 'Save to Cloud Library'}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <small className="im-online-card-sub">
-                        <span className="im-source-pill is-youtube">YouTube</span>
-                        <span>{normalized.artist}{queued ? ' \u00b7 In Queue' : ''}</span>
+                        <span className={`im-source-pill is-${src}`}>{providerLabel}</span>
+                        <span>{cleaned.artist}{queued ? ' \u00b7 Queued' : ''}</span>
                       </small>
-                    </div>
-                  </article>
-                );
-              })}
-
-              {activeSection === 'youtube-playlists' && youtubePlaylists.map((list, idx) => {
-                const normalized = normalizeYouTubeItem(list, true);
-                const cleaned = cleanTrackTitle(normalized.title, normalized.artist);
-                const active = currentTrack?.id === normalized.id;
-                const queued = smartQueue.some(q => q.id === normalized.id);
-                return (
-                  <article
-                    className={`im-online-card im-stagger-item ${active ? 'is-playing' : ''}`}
-                    style={{ '--stagger': Math.min(idx, 11) }}
-                    key={list.playlistId}
-                  >
-                    <div className="im-online-card-art">
-                      <TrackArtwork track={{ ...normalized, title: cleaned.title }} size={180} className="im-online-cover" />
-                      <button
-                        type="button"
-                        className="im-online-play-fab"
-                        title={active && isPlaying ? 'Pause playlist' : 'Play playlist'}
-                        aria-label={`Play playlist ${cleaned.title}`}
-                        onClick={() => playYouTubeItem(list, true)}
-                      >
-                        {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
-                      </button>
-                    </div>
-                    <div className="im-online-card-body">
-                      <div className="im-online-card-top">
-                        <strong className="im-clamp-2" title={normalized.title}>{cleaned.title}</strong>
-                        {renderCardMenu(normalized)}
-                      </div>
-                      <small className="im-online-card-sub">
-                        <span className="im-source-pill is-youtube-list">Playlist</span>
-                        <span>{normalized.artist}{queued ? ' \u00b7 In Queue' : ''}</span>
-                      </small>
-                    </div>
-                  </article>
-                );
-              })}
-
-              {activeSection === 'audius-songs' && onlineTracks.map((track, idx) => {
-                const normalized = normalizeAudiusTrack(track);
-                const cleaned = cleanTrackTitle(normalized.title, normalized.artist);
-                const duration = track.duration
-                  ? `${Math.floor(track.duration / 60)}:${String(track.duration % 60).padStart(2, '0')}`
-                  : 'Stream';
-                const eligibility = getAudiusDownloadEligibility(track);
-                const saved = isTrackAlreadySaved(track);
-                const saving = savingIds.includes(track.id);
-                const active = currentTrack?.id === normalized.id;
-                const queued = smartQueue.some(q => q.id === normalized.id);
-                return (
-                  <article
-                    className={`im-online-card im-stagger-item ${active ? 'is-playing' : ''}`}
-                    style={{ '--stagger': Math.min(idx, 11) }}
-                    key={track.id}
-                  >
-                    <div className="im-online-card-art">
-                      <TrackArtwork track={{ ...normalized, title: cleaned.title }} size={180} className="im-online-cover" />
-                      <button
-                        type="button"
-                        className="im-online-play-fab"
-                        title={active && isPlaying ? 'Pause track' : 'Play track'}
-                        aria-label={active && isPlaying ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
-                        onClick={() => playAudiusTrack(track)}
-                      >
-                        {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
-                      </button>
-                    </div>
-                    <div className="im-online-card-body">
-                      <div className="im-online-card-top">
-                        <strong className="im-clamp-2" title={normalized.title}>{cleaned.title}</strong>
-                        {renderCardMenu(
-                          normalized,
-                          eligibility.eligible ? (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              disabled={saved || saving}
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                saveAudius(track);
-                              }}
-                            >
-                              {saved ? 'Saved to Library' : saving ? 'Saving...' : 'Save to Cloud Library'}
-                            </button>
-                          ) : null
-                        )}
-                      </div>
-                      <small className="im-online-card-sub">
-                        <span className="im-source-pill is-audius">Audius</span>
-                        <span>{normalized.artist} &middot; {duration}{queued ? ' \u00b7 Queued' : ''}</span>
-                      </small>
+                      {item.availability && (
+                        <small className="im-avail-tag">{item.availability}</small>
+                      )}
                     </div>
                   </article>
                 );
@@ -762,16 +617,10 @@ export default function OnlineMusic({
             </div>
           )}
 
-          {!onlineBusy && !onlineError && !playlistUnavailable && !activeListLength && (
+          {!onlineBusy && !onlineError && !playlistUnavailable && !items.length && (
             <EmptyState
-              title="Find your next favourite"
-              description={
-                activeSection === 'youtube-songs'
-                  ? 'Search Tamil songs, movie songs, albums or singers (Shorts filtered).'
-                  : activeSection === 'youtube-playlists'
-                    ? 'Search YouTube jukeboxes, hit playlists or singers.'
-                    : 'Search independent artists on Audius. Only artist-authorized tracks can be saved.'
-              }
+              title="Discover authorized online music"
+              description="Choose a provider (YouTube, Spotify Embeds, Audius, Jamendo, Apple iTunes, Internet Archive or All) and search across Tamil, Telugu, Hindi, Malayalam, Kannada & English tracks."
             />
           )}
 
@@ -779,10 +628,7 @@ export default function OnlineMusic({
         </div>
 
         <footer className="im-online-footer">
-          {source === 'youtube'
-            ? 'YouTube \u00b7 Official IFrame Player \u00b7 Shorts hidden \u00b7 Songs & Playlists separated'
-            : 'Powered by Audius \u00b7 Independent artists \u00b7 Save enabled only when artist permits downloads'}
-          {currentTrack?._isOnline && <span> &middot; Playing: {currentTrack.title}</span>}
+          YouTube &amp; Spotify use official embedded players &middot; Apple iTunes plays 30s official previews &middot; Audius/Jamendo/Archive stream permitted audio.
         </footer>
       </section>
     </div>

@@ -1,28 +1,31 @@
 /* ==========================================================================
-   Isai Mazhai ("Midnight Rain") Design System Tokens
+   Isai Mazhai ("MONSOON SUNSET") Design System Tokens & Theme Presets
    ========================================================================== */
 
-:root {
+:root,
+[data-theme="monsoon"],
+[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Core Surfaces */
-  --bg: #070A12;
-  --surface: #0D1322;
-  --surface-2: #131B2F;
-  --surface-3: #1A2440;
-  --glass-bg: rgba(13, 19, 34, 0.72);
-  --glass-bg-strong: rgba(13, 19, 34, 0.9);
-  --glass-solid: #0D1322;
+  /* Core Surfaces — Monsoon Sunset (Plum-Black) */
+  --bg: #0A0612;
+  --surface: #120B20;
+  --surface-2: #1A1030;
+  --surface-3: #241743;
+  --glass-bg: rgba(18, 11, 32, 0.8);
+  --glass-bg-strong: rgba(10, 6, 18, 0.94);
+  --glass-solid: #120B20;
 
-  /* Borders & Highlights */
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  /* Borders & Elevation */
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 
   /* Typography */
-  --text: #E9EDFA;
-  --text-muted: #8F9BBA;
-  --text-faint: #5B6685;
+  --text: #F5F0FF;
+  --text-muted: #A99BC9;
+  --muted: #A99BC9;
+  --text-faint: #78699A;
   --font-sans: 'DM Sans', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Type Scale */
@@ -33,27 +36,66 @@
   --text-xl: 28px;
   --text-2xl: 40px;
 
-  /* Accents & Semantic Colors */
-  --accent: #6366F1;
-  --accent-2: #22D3EE;
-  --accent-gradient: linear-gradient(135deg, #6366F1, #22D3EE);
-  --accent-glow: rgba(99, 102, 241, 0.36);
+  /* 8px Spacing Scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 44px;
+
+  /* Palette Accents — Monsoon Sunset */
+  --accent-1: #8B5CF6;
+  --accent-2: #EC4899;
+  --accent-3: #F59E0B;
+  --accent-4: #14B8A6;
+  --accent-5: #38BDF8;
+  --grad-primary: linear-gradient(135deg, #8B5CF6 0%, #EC4899 55%, #F59E0B 100%);
+  --grad-cool: linear-gradient(135deg, #14B8A6 0%, #38BDF8 55%, #8B5CF6 100%);
+  /* WCAG AA >= 4.5:1 gradient for white text pills/buttons */
+  --grad-pill: linear-gradient(135deg, #6D28D9 0%, #BE185D 60%, #B45309 100%);
+
+  --accent: var(--accent-1);
+  --accent-gradient: var(--grad-primary);
+  --accent-glow: rgba(236, 72, 153, 0.36);
   --love: #FB7185;
-  --warm: #F5B544;
+  --warm: #F59E0B;
   --success: #34D399;
   --danger: #F87171;
 
-  /* Radii & Shadows */
+  /* Section Tints (2-hue scoped defaults) */
+  --sec-a: #8B5CF6;
+  --sec-b: #EC4899;
+  --sec-a-aa: #6D28D9;
+  --sec-b-aa: #BE185D;
+  --sec-grad: linear-gradient(135deg, var(--sec-a), var(--sec-b));
+  --sec-pill-grad: linear-gradient(135deg, var(--sec-a-aa), var(--sec-b-aa));
+
+  /* Radii */
   --r-sm: 10px;
   --r-md: 14px;
   --r-lg: 20px;
   --r-xl: 28px;
-  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.58);
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), 0 0 16px var(--accent-glow);
 
-  /* Legacy variable aliases for backward CSS compatibility */
+  /* Elevation & Motion Tokens */
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.46);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.64);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 150ms;
+  --dur-med: 280ms;
+  --dur-slow: 520ms;
+  --t-fast: var(--dur-fast);
+  --t-med: var(--dur-med);
+  --t-slow: var(--dur-slow);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-2), 0 0 16px var(--accent-glow);
+
+  /* Compatibility aliases */
   --im-bg: var(--bg);
   --im-surface: var(--surface);
   --im-surface-2: var(--surface-2);
@@ -62,53 +104,112 @@
   --im-muted: var(--text-muted);
   --im-accent: var(--accent);
   --im-accent-2: var(--accent-2);
+  --im-accent-3: var(--accent-3);
   --im-accent-glow: var(--accent-glow);
   --im-radius: var(--r-md);
 }
 
+[data-theme="neon"] {
+  --bg: #050916;
+  --surface: #0B1226;
+  --surface-2: #111B38;
+  --surface-3: #19264D;
+  --glass-bg: rgba(11, 18, 38, 0.84);
+  --glass-bg-strong: rgba(5, 9, 22, 0.95);
+  --glass-solid: #0B1226;
+  --text: #ECF6FF;
+  --text-muted: #93B4D8;
+  --muted: #93B4D8;
+  --accent-1: #22D3EE;
+  --accent-2: #EC4899;
+  --accent-3: #8B5CF6;
+  --grad-primary: linear-gradient(135deg, #22D3EE 0%, #EC4899 58%, #8B5CF6 100%);
+  --grad-pill: linear-gradient(135deg, #0E7490 0%, #BE185D 58%, #6D28D9 100%);
+  --accent: #22D3EE;
+  --accent-glow: rgba(34, 211, 238, 0.36);
+}
+
+[data-theme="emerald"] {
+  --bg: #040D0A;
+  --surface: #091713;
+  --surface-2: #0F231C;
+  --surface-3: #163228;
+  --glass-bg: rgba(9, 23, 19, 0.84);
+  --glass-bg-strong: rgba(4, 13, 10, 0.95);
+  --glass-solid: #091713;
+  --text: #ECFDF5;
+  --text-muted: #94C4B2;
+  --muted: #94C4B2;
+  --accent-1: #14B8A6;
+  --accent-2: #A3E635;
+  --accent-3: #F59E0B;
+  --grad-primary: linear-gradient(135deg, #14B8A6 0%, #84CC16 55%, #F59E0B 100%);
+  --grad-pill: linear-gradient(135deg, #0F766E 0%, #4D7C0F 58%, #B45309 100%);
+  --accent: #14B8A6;
+  --accent-glow: rgba(20, 184, 166, 0.36);
+}
+
 [data-theme="midnight"] {
-  --bg: #03050a;
-  --surface: #080c17;
-  --surface-2: #0f1628;
-  --surface-3: #162038;
-  --glass-bg: rgba(8, 12, 23, 0.78);
-  --glass-bg-strong: rgba(8, 12, 23, 0.94);
-  --glass-solid: #080c17;
+  --bg: #030408;
+  --surface: #090B14;
+  --surface-2: #101424;
+  --surface-3: #171D32;
+  --glass-bg: rgba(3, 4, 8, 0.84);
+  --glass-bg-strong: rgba(3, 4, 8, 0.96);
+  --glass-solid: #090B14;
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #F3F6FC;
+  --bg: #F6F4FB;
   --surface: #FFFFFF;
-  --surface-2: #F8FAFC;
-  --surface-3: #E2E8F0;
-  --glass-bg: rgba(255, 255, 255, 0.84);
-  --glass-bg-strong: rgba(255, 255, 255, 0.96);
+  --surface-2: #EFEBF8;
+  --surface-3: #E4DCF5;
+  --glass-bg: rgba(255, 255, 255, 0.9);
+  --glass-bg-strong: rgba(255, 255, 255, 0.97);
   --glass-solid: #FFFFFF;
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.16);
+  --border: rgba(20, 14, 38, 0.09);
+  --border-strong: rgba(20, 14, 38, 0.16);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --text: #0F172A;
-  --text-muted: #475569;
-  --text-faint: #64748B;
-  --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.1);
-  --shadow-lg: 0 24px 56px rgba(15, 23, 42, 0.14);
+  --text: #140E26;
+  --text-muted: #584D75;
+  --muted: #584D75;
+  --text-faint: #7A7096;
+  --shadow-sm: 0 4px 12px rgba(20, 14, 38, 0.06);
+  --shadow-md: 0 12px 28px rgba(20, 14, 38, 0.1);
+  --shadow-lg: 0 24px 56px rgba(20, 14, 38, 0.14);
 }
 
-.im-glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+/* Per-section active tints (max two hues per screen) */
+[data-section="home"] {
+  --sec-a: #8B5CF6; --sec-b: #EC4899;
+  --sec-a-aa: #6D28D9; --sec-b-aa: #BE185D;
 }
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .im-glass {
-    background: var(--glass-solid);
-  }
+[data-section="search"] {
+  --sec-a: #38BDF8; --sec-b: #14B8A6;
+  --sec-a-aa: #0369A1; --sec-b-aa: #0F766E;
 }
-
-:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+[data-section="library"] {
+  --sec-a: #8B5CF6; --sec-b: #38BDF8;
+  --sec-a-aa: #6D28D9; --sec-b-aa: #0369A1;
+}
+[data-section="online"] {
+  --sec-a: #F59E0B; --sec-b: #EC4899;
+  --sec-a-aa: #B45309; --sec-b-aa: #BE185D;
+}
+[data-section="jam"] {
+  --sec-a: #EC4899; --sec-b: #8B5CF6;
+  --sec-a-aa: #BE185D; --sec-b-aa: #6D28D9;
+}
+[data-section="favorites"] {
+  --sec-a: #FB7185; --sec-b: #F59E0B;
+  --sec-a-aa: #BE123C; --sec-b-aa: #B45309;
+}
+[data-section="stats"] {
+  --sec-a: #14B8A6; --sec-b: #8B5CF6;
+  --sec-a-aa: #0F766E; --sec-b-aa: #6D28D9;
+}
+[data-section="profile"] {
+  --sec-a: #8B5CF6; --sec-b: #F59E0B;
+  --sec-a-aa: #6D28D9; --sec-b-aa: #B45309;
 }

@@ -1,6 +1,12 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
+import { ArrowRight, ArrowUpRight, Disc3, LogIn, Music2, Sparkles, Users, X } from 'lucide-react';
+import { clampParticleCount, useMotion } from './utils/motion.js';
 
 export default function JamRooms({supabase,session,songs,audio,current,playing,onPlaySong,onClose}) {
+  const motion = useMotion();
+  const [confetti,setConfetti]=useState([]);
+  const prevMembersRef=useRef(new Set());
+  const membersReadyRef=useRef(false);
   const [room,setRoom]=useState(null);
   const [code,setCode]=useState('');
   const [createPassword,setCreatePassword]=useState('');
@@ -31,6 +37,27 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
     `${s.title||''} ${s.artist||''}`.toLowerCase().includes(search.toLowerCase())
   ).slice(0,30),[songs,search]);
 
+  function triggerJoinConfetti(){
+    if(motion.isOff)return;
+    const count=clampParticleCount(motion.isExtreme?32:14,motion.effective,motion.isMobile);
+    if(count<=0)return;
+    const palette=['#FFB84D','#39D7E8','#7C5CFF','#34D399','#FB7185'];
+    const burst=Array.from({length:count},(_,idx)=>({
+      id:`c-${Date.now()}-${idx}`,
+      x:18+Math.round(Math.random()*64),
+      dx:`${Math.round((Math.random()-0.5)*140)}px`,
+      dy:`${Math.round(-70-Math.random()*110)}px`,
+      rot:`${Math.round((Math.random()-0.5)*540)}deg`,
+      color:palette[idx%palette.length]
+    }));
+    setConfetti(burst);
+    const t=setTimeout(()=>{
+      reactionTimersRef.current.delete(t);
+      setConfetti([]);
+    },1500);
+    reactionTimersRef.current.add(t);
+  }
+
   useEffect(()=>{
     if(!room?.id)return;
     let active=true;
@@ -50,7 +77,17 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
       all.forEach(member=>{
         if(member?.user_id)unique.set(member.user_id,member);
       });
-      if(active)setMembers([...unique.values()]);
+      if(!active)return;
+      const nextList=[...unique.values()];
+      const nextIds=new Set(nextList.map(m=>m.user_id));
+      if(membersReadyRef.current){
+        const hasNew=nextList.some(m=>!prevMembersRef.current.has(m.user_id)&&m.user_id!==session?.user?.id);
+        if(hasNew)triggerJoinConfetti();
+      }else if(nextIds.size>0){
+        membersReadyRef.current=true;
+      }
+      prevMembersRef.current=nextIds;
+      setMembers(nextList);
     };
 
     ch.on('presence',{event:'sync'},syncMembers);
@@ -108,6 +145,8 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
     return ()=>{
       active=false;
       ready.current=false;
+      membersReadyRef.current=false;
+      prevMembersRef.current=new Set();
       channel.current=null;
       reactionTimersRef.current.forEach(t=>clearTimeout(t));
       reactionTimersRef.current.clear();
@@ -181,6 +220,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
     if(error){setMessage(error.message);return;}
     setCreatePassword('');
     setRoom(Array.isArray(data)?data[0]:data);
+    triggerJoinConfetti();
   }
 
   async function joinRoom(){
@@ -198,6 +238,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
     if(error){setMessage(error.message);return;}
     setJoinPassword('');
     setRoom(Array.isArray(data)?data[0]:data);
+    triggerJoinConfetti();
   }
 
   async function updateQueue(next){
@@ -260,25 +301,26 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
   const initials=(value='Listener')=>value.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join('').toUpperCase();
 
   return <div className="jam-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
-    <section className="jam-panel">
+    <section className={`jam-panel ${playing&&!motion.isOff?'is-playing':''}`}>
       <div className="jam-orb jam-orb-one"/>
       <div className="jam-orb jam-orb-two"/>
 
       <header className="jam-header">
         <div className="jam-brand">
-          <div className="jam-brand-icon"><span>♫</span></div>
+          <div className="jam-brand-icon"><Music2 size={24}/></div>
           <div>
             <small>ISAI MAZHAI PRESENTS</small>
             <h2>Jam <span>Studio</span></h2>
             <p>Your music. Your people. One vibe.</p>
           </div>
         </div>
-        <button className="jam-close" onClick={onClose} aria-label="Close Jam Studio">✕</button>
+        <button className="jam-close" onClick={onClose} aria-label="Close Jam Studio"><X size={18}/></button>
       </header>
 
+      <div className="jam-body">
       {!room ? <>
         <div className="jam-welcome">
-          <div className="jam-equalizer" aria-hidden="true">
+          <div className={`jam-equalizer ${playing?'is-playing':'is-idle'}`} aria-hidden="true">
             {Array.from({length:28},(_,i)=><i key={i} style={{'--bar':`${8+(i*17)%28}px`,'--delay':`${(i%9)*-.13}s`}}/>)}
           </div>
           <span className="jam-live-label"><i/> CREATE YOUR LISTENING PARTY</span>
@@ -288,7 +330,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
 
         <div className="jam-entry-grid">
           <div className="jam-entry-card jam-create-card">
-            <div className="jam-entry-icon">✦</div>
+            <div className="jam-entry-icon"><Sparkles size={20}/></div>
             <span className="jam-card-kicker">YOUR ROOM, YOUR RULES</span>
             <h3>Create a room</h3>
             <p>Start a listening party and invite your friends.</p>
@@ -297,12 +339,12 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
             <label>CREATE PASSWORD</label>
             <input type="password" autoComplete="new-password" value={createPassword} onChange={e=>setCreatePassword(e.target.value)} placeholder="At least 4 characters"/>
             <button className="jam-primary" disabled={busy} onClick={createRoom}>
-              {busy?'Creating...':'Create your room'} <span>↗</span>
+              <span>{busy?'Creating...':'Create your room'}</span> <ArrowUpRight size={17}/>
             </button>
           </div>
 
           <div className="jam-entry-card jam-join-card">
-            <div className="jam-entry-icon">⌁</div>
+            <div className="jam-entry-icon"><Users size={20}/></div>
             <span className="jam-card-kicker">YOUR FRIENDS ARE WAITING</span>
             <h3>Join a room</h3>
             <p>Enter the room code shared by your friend.</p>
@@ -311,7 +353,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
             <label>JOIN PASSWORD</label>
             <input type="password" autoComplete="current-password" value={joinPassword} onChange={e=>setJoinPassword(e.target.value)} placeholder="Enter room password"/>
             <button className="jam-secondary" disabled={busy} onClick={joinRoom}>
-              {busy?'Joining...':'Join the party'} <span>→</span>
+              <span>{busy?'Joining...':'Join the party'}</span> <LogIn size={17}/>
             </button>
           </div>
         </div>
@@ -338,7 +380,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
               </div>
               <div className="jam-member-list">
                 {members.map((member,i)=><div className="jam-member" key={member.user_id}>
-                  <div className={`jam-avatar im-jam-pulse-ring jam-avatar-${i%5}`}>{initials(member.name)}</div>
+                  <div className={`jam-avatar im-jam-pulse-ring ${playing&&!motion.isOff?'is-beat-bob':''} jam-avatar-${i%5}`} style={{'--bob-delay':`${i*90}ms`}}>{initials(member.name)}</div>
                   <div className="jam-member-info">
                     <strong>{member.name||'Listener'}{member.user_id===session?.user?.id?' (You)':''}</strong>
                     <small>{member.is_host?'Room host':'Listening together'}</small>
@@ -446,6 +488,17 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
         </div>
       </>}
 
+      {confetti.length>0&&(
+        <div className="im-jam-confetti-layer" aria-hidden="true">
+          {confetti.map(c=>(
+            <span
+              key={c.id}
+              className="im-confetti-piece"
+              style={{left:`${c.x}%`,background:c.color,'--cdx':c.dx,'--cdy':c.dy,'--crot':c.rot}}
+            />
+          ))}
+        </div>
+      )}
       {reactions.length>0&&(
         <div className="im-jam-burst-layer" aria-hidden="true">
           {reactions.map(r=>(
@@ -458,6 +511,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
       )}
       {message&&<div className="jam-message" role="status">{message}<button onClick={()=>setMessage('')}>×</button></div>}
       <footer className="jam-footer"><span>♫</span> ISAI MAZHAI <i>•</i> LISTEN TOGETHER, FEEL TOGETHER</footer>
+      </div>
     </section>
   </div>;
 }

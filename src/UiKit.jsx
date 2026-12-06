@@ -1,18 +1,20 @@
 import React from 'react';
 import { getSongVisualToken } from './utils/metadata.js';
+import { getDefaultMotionIntensity, VALID_MOTION_LEVELS } from './utils/motion.js';
 
 export const ACCENT_PRESETS = {
+  sunset: { primary: '#8B5CF6', secondary: '#EC4899', glow: 'rgba(236, 72, 153, 0.36)' },
   indigo: { primary: '#6366F1', secondary: '#22D3EE', glow: 'rgba(99, 102, 241, 0.36)' },
-  blue: { primary: '#5585f7', secondary: '#2672d3', glow: 'rgba(85, 133, 247, 0.35)' },
-  violet: { primary: '#8b5cf6', secondary: '#6366f1', glow: 'rgba(139, 92, 246, 0.35)' },
-  emerald: { primary: '#10b981', secondary: '#059669', glow: 'rgba(16, 185, 129, 0.35)' },
-  rose: { primary: '#f43f5e', secondary: '#e11d48', glow: 'rgba(244, 63, 94, 0.35)' },
-  amber: { primary: '#f59e0b', secondary: '#d97706', glow: 'rgba(245, 158, 11, 0.35)' }
+  blue: { primary: '#38BDF8', secondary: '#14B8A6', glow: 'rgba(56, 189, 248, 0.35)' },
+  violet: { primary: '#8b5cf6', secondary: '#ec4899', glow: 'rgba(139, 92, 246, 0.35)' },
+  emerald: { primary: '#14B8A6', secondary: '#84CC16', glow: 'rgba(20, 184, 166, 0.35)' },
+  rose: { primary: '#FB7185', secondary: '#F59E0B', glow: 'rgba(251, 113, 133, 0.35)' },
+  amber: { primary: '#F59E0B', secondary: '#EC4899', glow: 'rgba(245, 158, 11, 0.35)' }
 };
 
 export const DEFAULT_PREFS = {
-  theme: 'dark',
-  accent: 'indigo',
+  theme: 'monsoon',
+  accent: 'sunset',
   libraryView: 'list',
   librarySort: 'newest',
   lastPage: 'home',
@@ -21,18 +23,23 @@ export const DEFAULT_PREFS = {
   showLyricsByDefault: false,
   searchSource: 'all',
   sidebarCollapsed: false,
-  dynamicBgEnabled: true
+  dynamicBgEnabled: true,
+  motionIntensity: getDefaultMotionIntensity(),
+  motionOverride: false
 };
 
-const VALID_THEMES = new Set(['dark', 'midnight', 'light']);
+const VALID_THEMES = new Set(['monsoon', 'neon', 'emerald', 'dark', 'midnight', 'light']);
 const VALID_VIEWS = new Set(['list', 'grid']);
 const VALID_SORTS = new Set(['newest', 'recent', 'az', 'za', 'artist', 'duration', 'plays', 'favorites']);
 const VALID_PAGES = new Set(['home', 'search', 'library', 'stats', 'online', 'profile']);
 const VALID_LAYOUTS = new Set(['standard', 'compact']);
-const VALID_SEARCH_SOURCES = new Set(['all', 'personal', 'global', 'audius', 'youtube']);
+const VALID_SEARCH_SOURCES = new Set([
+  'all', 'personal', 'global', 'youtube', 'spotify', 'audius', 'jamendo', 'itunes', 'archive'
+]);
+const VALID_MOTION = new Set(VALID_MOTION_LEVELS);
 
 export function sanitizePrefs(raw) {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_PREFS };
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_PREFS, motionIntensity: getDefaultMotionIntensity() };
   return {
     theme: VALID_THEMES.has(raw.theme) ? raw.theme : DEFAULT_PREFS.theme,
     accent: ACCENT_PRESETS[raw.accent] ? raw.accent : DEFAULT_PREFS.accent,
@@ -44,7 +51,9 @@ export function sanitizePrefs(raw) {
     showLyricsByDefault: typeof raw.showLyricsByDefault === 'boolean' ? raw.showLyricsByDefault : DEFAULT_PREFS.showLyricsByDefault,
     searchSource: VALID_SEARCH_SOURCES.has(raw.searchSource) ? raw.searchSource : DEFAULT_PREFS.searchSource,
     sidebarCollapsed: typeof raw.sidebarCollapsed === 'boolean' ? raw.sidebarCollapsed : DEFAULT_PREFS.sidebarCollapsed,
-    dynamicBgEnabled: typeof raw.dynamicBgEnabled === 'boolean' ? raw.dynamicBgEnabled : DEFAULT_PREFS.dynamicBgEnabled
+    dynamicBgEnabled: typeof raw.dynamicBgEnabled === 'boolean' ? raw.dynamicBgEnabled : DEFAULT_PREFS.dynamicBgEnabled,
+    motionIntensity: VALID_MOTION.has(raw.motionIntensity) ? raw.motionIntensity : getDefaultMotionIntensity(),
+    motionOverride: typeof raw.motionOverride === 'boolean' ? raw.motionOverride : false
   };
 }
 
@@ -73,9 +82,9 @@ export function saveStoredPrefs(prefs, userId) {
 
 export function getGreeting() {
   const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (hour < 12) return 'Vanakkam · Good Morning';
+  if (hour < 17) return 'Vanakkam · Good Afternoon';
+  return 'Vanakkam · Good Evening';
 }
 
 export function formatDuration(seconds) {
@@ -208,19 +217,43 @@ export function SkeletonRows({ count = 5 }) {
   );
 }
 
-function EmptyIllustration() {
+function EmptyIllustration({ seed = '' }) {
+  const low = String(seed || '').toLowerCase();
+  const mode = /rain|history|queue|quiet/.test(low) ? 'rain' : (/fav|mood|empty|sleep|track/.test(low) ? 'cat' : 'notes');
   return (
-    <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+    <svg className={`im-empty-svg is-${mode}`} viewBox="0 0 72 72" width="54" height="54" aria-hidden="true">
       <defs>
         <linearGradient id="imEmptyGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#6366F1" />
-          <stop offset="100%" stopColor="#22D3EE" />
+          <stop offset="0%" stopColor="var(--accent, #6366F1)" />
+          <stop offset="100%" stopColor="var(--accent-2, #22D3EE)" />
         </linearGradient>
       </defs>
-      <circle cx="32" cy="32" r="28" fill="url(#imEmptyGrad)" opacity="0.16" />
-      <path d="M27 42V20l18-4v20" stroke="url(#imEmptyGrad)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      <circle cx="23" cy="43" r="5" fill="url(#imEmptyGrad)" />
-      <circle cx="41" cy="39" r="5" fill="url(#imEmptyGrad)" />
+      <circle cx="36" cy="36" r="30" fill="url(#imEmptyGrad)" opacity="0.12" />
+      {mode === 'rain' ? (
+        <g>
+          <rect x="16" y="16" width="40" height="40" rx="8" fill="none" stroke="url(#imEmptyGrad)" strokeWidth="2.2" />
+          <line x1="36" y1="16" x2="36" y2="56" stroke="url(#imEmptyGrad)" strokeWidth="1.4" opacity="0.45" />
+          <line x1="16" y1="36" x2="56" y2="36" stroke="url(#imEmptyGrad)" strokeWidth="1.4" opacity="0.45" />
+          <line className="im-svg-drop d1" x1="25" y1="22" x2="22" y2="31" stroke="var(--accent-2, #22D3EE)" strokeWidth="2" strokeLinecap="round" />
+          <line className="im-svg-drop d2" x1="45" y1="24" x2="42" y2="33" stroke="var(--accent-2, #22D3EE)" strokeWidth="2" strokeLinecap="round" />
+          <line className="im-svg-drop d3" x1="31" y1="39" x2="28" y2="48" stroke="var(--accent-2, #22D3EE)" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      ) : mode === 'cat' ? (
+        <g>
+          <path d="M22 45 C22 33, 50 33, 50 45 C50 51, 22 51, 22 45 Z" fill="url(#imEmptyGrad)" opacity="0.28" />
+          <path d="M25 38 L27 29 L33 35 L39 35 L45 29 L47 38" fill="none" stroke="url(#imEmptyGrad)" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M29 41 Q32 43 34 41 M38 41 Q41 43 43 41" fill="none" stroke="var(--text, #fff)" strokeWidth="1.8" strokeLinecap="round" />
+          <text className="im-svg-z z1" x="48" y="29" fill="var(--accent-2, #22D3EE)" fontSize="9" fontWeight="700">z</text>
+          <text className="im-svg-z z2" x="54" y="22" fill="var(--accent, #6366F1)" fontSize="11" fontWeight="700">Z</text>
+        </g>
+      ) : (
+        <g className="im-svg-note-float">
+          <path d="M29 45V23l18-4v20" stroke="url(#imEmptyGrad)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <circle cx="25" cy="46" r="5" fill="url(#imEmptyGrad)" />
+          <circle cx="43" cy="42" r="5" fill="url(#imEmptyGrad)" />
+          <path className="im-svg-z z1" d="M51 24l4-2v7" stroke="var(--accent-2, #22D3EE)" strokeWidth="2" strokeLinecap="round" fill="none" />
+        </g>
+      )}
     </svg>
   );
 }
@@ -228,7 +261,7 @@ function EmptyIllustration() {
 export function EmptyState({ icon, title, description, actions = [], compact = false }) {
   return (
     <div className={`im-empty-state ${compact ? 'is-compact' : ''}`}>
-      <div className="im-empty-icon">{icon || <EmptyIllustration />}</div>
+      <div className="im-empty-icon">{icon || <EmptyIllustration seed={title} />}</div>
       <h3>{title}</h3>
       {description && <p>{description}</p>}
       {actions.length > 0 && (

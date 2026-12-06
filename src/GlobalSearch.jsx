@@ -1,27 +1,37 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, ListMusic, MoreHorizontal, Pause, Play, Search, Sparkles, X } from 'lucide-react';
+import { Clock, Globe2, ListMusic, MoreHorizontal, Pause, Play, Search, Sparkles, X } from 'lucide-react';
 import { EmptyState, SkeletonRows, TrackArtwork, formatDuration } from './UiKit.jsx';
 import { cleanTrackTitle } from './utils/metadata.js';
+import {
+  LANGUAGE_OPTIONS, PROVIDER_META, dedupeTracks, detectLanguageLabel,
+  parseSpotifyInput, searchAllProviders, searchAudiusProvider,
+  searchYouTubeProvider
+} from './providers/musicProviders.js';
 
-const decode = s => String(s || '')
-  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-  .replace(/&quot;/g, '"')
-  .replace(/&apos;/g, "'")
-  .replace(/&lt;/g, '<')
-  .replace(/&gt;/g, '>')
-  .replace(/&amp;/g, '&');
+const SEARCH_HISTORY_KEY = 'im-search-history-v1';
 
-const isShortVideo = v => {
-  const title = String(v?.title || '');
-  const desc = String(v?.description || '');
-  const watchUrl = String(v?.watchUrl || '');
-  const dur = Number(v?.durationSeconds || 0);
-  if (/#shorts?\b/i.test(title) || /#shorts?\b/i.test(desc)) return true;
-  if (/youtube\.com\/shorts\//i.test(watchUrl)) return true;
-  if (dur > 0 && dur < 75) return true;
-  return false;
-};
+const TRENDING_SEARCHES = [
+  'Ilaiyaraaja Classics',
+  'A.R. Rahman Tamil',
+  'Anirudh Hits',
+  'SPB 90s Melodies',
+  'Arijit Singh Hindi',
+  'Telugu Romantic',
+  'English Acoustic Pop',
+  'Chill Lo-Fi Beats'
+];
+
+const PROVIDER_FILTERS = [
+  ['all', 'All Sources'],
+  ['youtube', 'YouTube'],
+  ['spotify', 'Spotify'],
+  ['audius', 'Audius'],
+  ['jamendo', 'Jamendo'],
+  ['itunes', 'Apple iTunes'],
+  ['archive', 'Internet Archive'],
+  ['personal', 'Library'],
+  ['global', 'Global']
+];
 
 export default function GlobalSearch({
   supabase,
@@ -38,96 +48,101 @@ export default function GlobalSearch({
   onOpenContextMenu
 }) {
   const [query, setQuery] = useState(initialQuery);
-  const [typeFilter, setTypeFilter] = useState('all'); // all | songs | playlists | artists
+  const [languageFilter, setLanguageFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [searchHistory, setSearchHistory] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem('im-search-history-v1') || '[]');
-      return Array.isArray(raw) ? raw.slice(0, 12) : [];
+      const parsed = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   });
 
-  const [audiusResults, setAudiusResults] = useState([]);
+  const [audiusLiveResults, setAudiusLiveResults] = useState([]);
   const [audiusLoading, setAudiusLoading] = useState(false);
-  const [audiusError, setAudiusError] = useState('');
-
-  const [ytSongs, setYtSongs] = useState([]);
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineResults, setOnlineResults] = useState([]);
   const [ytPlaylists, setYtPlaylists] = useState([]);
-  const [ytLoading, setYtLoading] = useState(false);
-  const [ytError, setYtError] = useState('');
+  const [providerWarnings, setProviderWarnings] = useState([]);
   const [hasSearchedOnline, setHasSearchedOnline] = useState(false);
 
   const inputRef = useRef(null);
+  const debounceRef = useRef(null);
   const audiusCacheRef = useRef(new Map());
-  const ytCacheRef = useRef(new Map());
-  const audiusReqIdRef = useRef(0);
-  const ytReqIdRef = useRef(0);
+  const multiCacheRef = useRef(new Map());
+  const audiusReqRef = useRef(0);
+  const onlineReqRef = useRef(0);
 
   useEffect(() => {
     if (initialQuery) {
       setQuery(initialQuery);
-      runOnlineSearch(initialQuery, true);
     }
   }, [initialQuery]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('im-search-history-v1', JSON.stringify(searchHistory));
+      localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory.slice(0, 12)));
     } catch {
-      // Ignore storage error
+      // Ignore storage errors
     }
   }, [searchHistory]);
 
-  function pushSearchHistory(term) {
-    const clean = term.trim();
-    if (!clean) return;
-    setSearchHistory(prev => [clean, ...prev.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 12));
-  }
-
   const activeLibrarySongs = useMemo(() => songs.filter(s => !s.deleted_at), [songs]);
-
   const trimmed = query.trim();
   const qLower = trimmed.toLowerCase();
 
-  // Personal & Global matches (instant)
+  const matchesLanguage = (item) => {
+    if (languageFilter === 'all') return true;
+    const targetLang = LANGUAGE_OPTIONS.find(l => l.value === languageFilter)?.label || '';
+    if (!targetLang) return true;
+    const itemLang = String(item.language || detectLanguageLabel(`${item.title} ${item.artist} ${item.album}`, 'all'));
+    if (itemLang.toLowerCase() === targetLang.toLowerCase()) return true;
+    return `${item.title || ''} ${item.artist || ''} ${item.album || ''}`.toLowerCase().includes(targetLang.toLowerCase());
+  };
+
   const personalMatches = useMemo(() => {
     if (!qLower) return [];
-    return activeLibrarySongs.filter(s => {
-      if (typeFilter === 'playlists') return false;
-      if (typeFilter === 'artists') {
-        return String(s.artist || '').toLowerCase().includes(qLower);
-      }
-      return [s.title, s.artist, s.album, s.filename, s.notes]
-        .some(v => String(v || '').toLowerCase().includes(qLower));
-    }).map(s => ({ ...s, source: 'personal' }));
-  }, [activeLibrarySongs, qLower, typeFilter]);
+    return activeLibrarySongs
+      .filter(s => `${s.title || ''} ${s.artist || ''} ${s.album || ''} ${s.filename || ''}`.toLowerCase().includes(qLower))
+      .map(s => ({
+        ...s,
+        source: 'personal',
+        _source: 'Library',
+        language: detectLanguageLabel(`${s.title} ${s.artist} ${s.album}`, 'all'),
+        availability: PROVIDER_META.personal.availability
+      }))
+      .filter(matchesLanguage)
+      .slice(0, 24);
+  }, [activeLibrarySongs, qLower, languageFilter]);
 
   const globalMatches = useMemo(() => {
     if (!qLower) return [];
-    return publicSongs.filter(s => {
-      if (typeFilter === 'playlists') return false;
-      if (typeFilter === 'artists') {
-        return String(s.artist || '').toLowerCase().includes(qLower);
-      }
-      return [s.title, s.artist, s.album, s.filename]
-        .some(v => String(v || '').toLowerCase().includes(qLower));
-    }).map(s => ({ ...s, _isPublic: true, source: 'global' }));
-  }, [publicSongs, qLower, typeFilter]);
+    return publicSongs
+      .filter(s => `${s.title || ''} ${s.artist || ''} ${s.album || ''} ${s.filename || ''}`.toLowerCase().includes(qLower))
+      .map(s => ({
+        ...s,
+        _isPublic: true,
+        source: 'global',
+        _source: 'Global',
+        language: detectLanguageLabel(`${s.title} ${s.artist} ${s.album}`, 'all'),
+        availability: PROVIDER_META.global.availability
+      }))
+      .filter(matchesLanguage)
+      .slice(0, 24);
+  }, [publicSongs, qLower, languageFilter]);
 
-  // Suggestions derived from library artists/albums/titles + search history
   const suggestions = useMemo(() => {
     if (!suggestionsOpen) return [];
     const pool = new Map();
-    if (!qLower) {
-      searchHistory.forEach(h => pool.set(h.toLowerCase(), { label: h, kind: 'Recent' }));
-    } else {
-      searchHistory
-        .filter(h => h.toLowerCase().includes(qLower))
-        .forEach(h => pool.set(h.toLowerCase(), { label: h, kind: 'Recent' }));
-
+    searchHistory.forEach(term => {
+      if (!qLower || term.toLowerCase().includes(qLower)) {
+        pool.set(`hist:${term.toLowerCase()}`, { label: term, kind: 'Recent' });
+      }
+    });
+    if (qLower.length >= 1) {
       for (const s of [...activeLibrarySongs, ...publicSongs]) {
         if (pool.size >= 8) break;
         if (s.artist && s.artist.toLowerCase().includes(qLower)) {
@@ -144,166 +159,109 @@ export default function GlobalSearch({
     return [...pool.values()].slice(0, 8);
   }, [suggestionsOpen, qLower, searchHistory, activeLibrarySongs, publicSongs]);
 
-  async function fetchAudiusSearch(term) {
+  async function fetchAudiusQuick(term, lang = languageFilter) {
     const clean = term.trim();
-    if (clean.length < 2) {
-      setAudiusResults([]);
-      setAudiusError('');
+    if (clean.length < 2 || parseSpotifyInput(clean)) {
+      setAudiusLiveResults([]);
       return;
     }
-    const cacheKey = clean.toLowerCase();
+    const cacheKey = `${clean.toLowerCase()}::${lang}`;
     if (audiusCacheRef.current.has(cacheKey)) {
-      setAudiusResults(audiusCacheRef.current.get(cacheKey));
-      setAudiusError('');
+      setAudiusLiveResults(audiusCacheRef.current.get(cacheKey));
       return;
     }
-    const reqId = ++audiusReqIdRef.current;
+    const reqId = ++audiusReqRef.current;
     setAudiusLoading(true);
-    setAudiusError('');
     try {
-      const bases = ['https://discoveryprovider.audius.co/v1', 'https://api.audius.co/v1'];
-      let tracks = null;
-      let lastErr = null;
-      for (const base of bases) {
-        try {
-          const res = await fetch(`${base}/tracks/search?query=${encodeURIComponent(clean)}&limit=16&app_name=isai_mazhai`);
-          if (!res.ok) throw new Error(`Audius returned ${res.status}`);
-          const json = await res.json();
-          if (!Array.isArray(json.data)) throw new Error('Unexpected Audius response');
-          tracks = json.data.map(t => ({
-            id: `online-audius-${t.id}`,
-            audiusId: t.id,
-            source: 'audius',
-            _isOnline: true,
-            _source: 'Audius',
-            _audiusBase: base,
-            title: decode(t.title) || 'Untitled track',
-            artist: decode(t.user?.name) || 'Audius artist',
-            album: t.genre || null,
-            artwork: t.artwork?.['480x480'] || t.artwork?.['150x150'] || '',
-            duration: Number(t.duration) || 0,
-            filename: `${decode(t.title) || 'audius-track'}.mp3`,
-            storage_path: `${base}/tracks/${encodeURIComponent(t.id)}/stream?app_name=isai_mazhai`
-          }));
-          break;
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-      if (reqId !== audiusReqIdRef.current) return;
-      if (!tracks) throw lastErr || new Error('Audius search unavailable.');
-      audiusCacheRef.current.set(cacheKey, tracks);
-      setAudiusResults(tracks);
-    } catch (err) {
-      if (reqId === audiusReqIdRef.current) {
-        setAudiusError(err?.message || 'Audius search failed.');
-      }
+      const res = await searchAudiusProvider({ query: clean, language: lang });
+      if (reqId !== audiusReqRef.current) return;
+      audiusCacheRef.current.set(cacheKey, res.items || []);
+      setAudiusLiveResults(res.items || []);
+    } catch {
+      // Ignore quiet debounce error; explicit search logs details
     } finally {
-      if (reqId === audiusReqIdRef.current) setAudiusLoading(false);
+      if (reqId === audiusReqRef.current) setAudiusLoading(false);
     }
   }
 
-  async function fetchYouTubeSearch(term) {
+  async function runMultiProviderSearch(term, langArg = languageFilter, providerArg = sourceFilter) {
     const clean = term.trim();
-    if (!clean || !supabase) return;
-    const cacheKey = clean.toLowerCase();
-    if (ytCacheRef.current.has(cacheKey)) {
-      const cached = ytCacheRef.current.get(cacheKey);
-      setYtSongs(cached.videos);
-      setYtPlaylists(cached.playlists);
-      setYtError('');
-      return;
-    }
-    const reqId = ++ytReqIdRef.current;
-    setYtLoading(true);
-    setYtError('');
-    try {
-      const [vidRes, listRes] = await Promise.all([
-        supabase.functions.invoke('youtube-search', {
-          body: { query: clean, maxResults: 16, type: 'video' }
-        }),
-        supabase.functions.invoke('youtube-search', {
-          body: { query: clean, maxResults: 10, type: 'playlist' }
-        })
-      ]);
-      if (reqId !== ytReqIdRef.current) return;
-      const videos = Array.isArray(vidRes.data?.videos)
-        ? vidRes.data.videos.filter(v => v.videoId && !isShortVideo(v)).map(v => ({
-            id: `online-youtube-${v.videoId}`,
-            youtubeId: v.videoId,
-            isPlaylist: false,
-            source: 'youtube',
-            _isOnline: true,
-            _source: 'YouTube',
-            title: decode(v.title) || 'Untitled video',
-            artist: decode(v.channelTitle) || 'YouTube',
-            artwork: v.thumbnail || '',
-            duration: Number(v.durationSeconds) || 0
-          }))
-        : [];
-      const playlists = Array.isArray(listRes.data?.playlists)
-        ? listRes.data.playlists.map(p => ({
-            id: `online-youtube-list-${p.playlistId}`,
-            youtubeId: p.playlistId,
-            isPlaylist: true,
-            source: 'youtube',
-            _isOnline: true,
-            _source: 'YouTube Playlist',
-            title: decode(p.title) || 'Untitled playlist',
-            artist: decode(p.channelTitle) || 'YouTube',
-            artwork: p.thumbnail || '',
-            duration: 0
-          }))
-        : [];
-      if (vidRes.error && listRes.error) {
-        throw new Error(vidRes.error.message || 'YouTube search failed.');
-      }
-      ytCacheRef.current.set(cacheKey, { videos, playlists });
-      setYtSongs(videos);
-      setYtPlaylists(playlists);
-    } catch (err) {
-      if (reqId === ytReqIdRef.current) {
-        setYtError(err?.message || 'YouTube search unavailable.');
-      }
-    } finally {
-      if (reqId === ytReqIdRef.current) setYtLoading(false);
-    }
-  }
+    if (!clean) return;
 
-  // Debounced Audius search on typing (does NOT hit YouTube per keystroke)
-  useEffect(() => {
-    if (!trimmed) {
-      setAudiusResults([]);
-      setYtSongs([]);
-      setYtPlaylists([]);
-      setHasSearchedOnline(false);
-      return;
-    }
-    if (sourceFilter !== 'all' && sourceFilter !== 'audius') return;
-    const timer = setTimeout(() => {
-      fetchAudiusSearch(trimmed);
-    }, 450);
-    return () => clearTimeout(timer);
-  }, [trimmed, sourceFilter]);
-
-  function runOnlineSearch(customQuery, skipHistory = false) {
-    const term = (typeof customQuery === 'string' ? customQuery : query).trim();
-    if (!term) return;
-    if (!skipHistory) pushSearchHistory(term);
     setSuggestionsOpen(false);
     setHasSearchedOnline(true);
-    if (sourceFilter === 'all' || sourceFilter === 'audius') {
-      fetchAudiusSearch(term);
+    setSearchHistory(prev => [clean, ...prev.filter(t => t.toLowerCase() !== clean.toLowerCase())].slice(0, 12));
+
+    if (providerArg === 'personal' || providerArg === 'global') return;
+
+    const targetProvider = ['youtube', 'spotify', 'audius', 'jamendo', 'itunes', 'archive'].includes(providerArg)
+      ? providerArg
+      : 'all';
+
+    const cacheKey = `${clean.toLowerCase()}::${langArg}::${targetProvider}`;
+    if (multiCacheRef.current.has(cacheKey)) {
+      const cached = multiCacheRef.current.get(cacheKey);
+      setOnlineResults(cached.results);
+      setYtPlaylists(cached.playlists);
+      setProviderWarnings(cached.warnings);
+      return;
     }
-    if (sourceFilter === 'all' || sourceFilter === 'youtube') {
-      fetchYouTubeSearch(term);
+
+    const reqId = ++onlineReqRef.current;
+    setOnlineLoading(true);
+    setProviderWarnings([]);
+
+    try {
+      const wantPlaylists = targetProvider === 'all' || targetProvider === 'youtube';
+      const [multiRes, playlistRes] = await Promise.allSettled([
+        searchAllProviders({ query: clean, language: langArg, provider: targetProvider, supabase }),
+        wantPlaylists
+          ? searchYouTubeProvider({ query: clean, language: langArg, type: 'playlist', supabase })
+          : Promise.resolve({ playlists: [] })
+      ]);
+
+      if (reqId !== onlineReqRef.current) return;
+
+      const results = multiRes.status === 'fulfilled' ? (multiRes.value.results || []) : [];
+      const warnings = multiRes.status === 'fulfilled' ? (multiRes.value.warnings || []) : [];
+      const playlists = playlistRes.status === 'fulfilled' ? (playlistRes.value.playlists || []) : [];
+
+      multiCacheRef.current.set(cacheKey, { results, playlists, warnings });
+      setOnlineResults(results);
+      setYtPlaylists(playlists);
+      setProviderWarnings(warnings);
+    } finally {
+      if (reqId === onlineReqRef.current) setOnlineLoading(false);
     }
   }
+
+  useEffect(() => {
+    clearTimeout(debounceRef.current);
+    if (trimmed.length < 2) {
+      setAudiusLiveResults([]);
+      if (!trimmed) {
+        setOnlineResults([]);
+        setYtPlaylists([]);
+        setProviderWarnings([]);
+        setHasSearchedOnline(false);
+      }
+      return;
+    }
+    debounceRef.current = setTimeout(() => {
+      if (!hasSearchedOnline) fetchAudiusQuick(trimmed, languageFilter);
+    }, 450);
+    return () => clearTimeout(debounceRef.current);
+  }, [trimmed, languageFilter, hasSearchedOnline]);
+
+  useEffect(() => {
+    if (initialQuery && initialQuery.trim().length >= 2) {
+      runMultiProviderSearch(initialQuery, languageFilter, sourceFilter);
+    }
+  }, [initialQuery]);
 
   function handleKeyDown(e) {
     if (e.key === 'Escape') {
       setSuggestionsOpen(false);
-      setActiveSuggestionIdx(-1);
       return;
     }
     if (e.key === 'ArrowDown' && suggestions.length > 0) {
@@ -322,48 +280,56 @@ export default function GlobalSearch({
       if (suggestionsOpen && activeSuggestionIdx >= 0 && suggestions[activeSuggestionIdx]) {
         const chosen = suggestions[activeSuggestionIdx].label;
         setQuery(chosen);
-        runOnlineSearch(chosen);
+        runMultiProviderSearch(chosen);
       } else {
-        runOnlineSearch(query);
+        runMultiProviderSearch(query);
       }
     }
   }
 
-  const filteredAudius = useMemo(() => {
-    if (typeFilter === 'playlists') return [];
-    if (typeFilter === 'artists' && qLower) {
-      return audiusResults.filter(t => String(t.artist || '').toLowerCase().includes(qLower));
-    }
-    return audiusResults;
-  }, [audiusResults, typeFilter, qLower]);
+  const combinedResults = useMemo(() => {
+    const external = hasSearchedOnline ? onlineResults : audiusLiveResults;
+    const rawList = [
+      ...(sourceFilter === 'all' || sourceFilter === 'personal' ? personalMatches : []),
+      ...(sourceFilter === 'all' || sourceFilter === 'global' ? globalMatches : []),
+      ...external.filter(it => sourceFilter === 'all' || it.source === sourceFilter)
+    ];
 
-  const filteredYtSongs = useMemo(() => {
-    if (typeFilter === 'playlists') return [];
-    if (typeFilter === 'artists' && qLower) {
-      return ytSongs.filter(t => String(t.artist || '').toLowerCase().includes(qLower));
-    }
-    return ytSongs;
-  }, [ytSongs, typeFilter, qLower]);
+    const filtered = rawList.filter(it => {
+      if (typeFilter === 'playlists') return Boolean(it.isPlaylist);
+      if (typeFilter === 'songs') return !it.isPlaylist;
+      if (typeFilter === 'artists' && qLower) {
+        return String(it.artist || '').toLowerCase().includes(qLower);
+      }
+      return true;
+    });
+
+    return dedupeTracks(filtered);
+  }, [hasSearchedOnline, onlineResults, audiusLiveResults, personalMatches, globalMatches, sourceFilter, typeFilter, qLower]);
+
+  const groupedByProvider = useMemo(() => {
+    const order = ['personal', 'global', 'youtube', 'spotify', 'audius', 'jamendo', 'itunes', 'archive'];
+    const map = new Map();
+    order.forEach(k => map.set(k, []));
+    combinedResults.forEach(item => {
+      const src = item.source || 'personal';
+      if (!map.has(src)) map.set(src, []);
+      map.get(src).push(item);
+    });
+    return [...map.entries()].filter(([, arr]) => arr.length > 0);
+  }, [combinedResults]);
 
   const filteredYtPlaylists = useMemo(() => {
     if (typeFilter === 'songs' || typeFilter === 'artists') return [];
+    if (sourceFilter !== 'all' && sourceFilter !== 'youtube') return [];
     return ytPlaylists;
-  }, [ytPlaylists, typeFilter]);
-
-  const showPersonal = sourceFilter === 'all' || sourceFilter === 'personal';
-  const showGlobal = sourceFilter === 'all' || sourceFilter === 'global';
-  const showAudius = sourceFilter === 'all' || sourceFilter === 'audius';
-  const showYouTube = sourceFilter === 'all' || sourceFilter === 'youtube';
-
-  const totalVisible =
-    (showPersonal ? personalMatches.length : 0) +
-    (showGlobal ? globalMatches.length : 0) +
-    (showAudius ? filteredAudius.length : 0) +
-    (showYouTube ? filteredYtSongs.length + filteredYtPlaylists.length : 0);
+  }, [ytPlaylists, typeFilter, sourceFilter]);
 
   function renderResultRow(item, keyPrefix) {
     const active = current?.id === item.id;
-    const cleaned = cleanTrackTitle(item.title || item.filename, item.artist || '');
+    const cleaned = cleanTrackTitle(item.title || item.filename, item.artist || '', item.album || '');
+    const metaLabel = PROVIDER_META[item.source]?.label || item._source || item.source;
+
     return (
       <div
         key={`${keyPrefix}-${item.id}`}
@@ -377,7 +343,7 @@ export default function GlobalSearch({
           title={active && playing ? 'Pause' : 'Play'}
           aria-label={active && playing ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
         >
-          <TrackArtwork track={{ ...item, title: cleaned.title }} size={44} />
+          <TrackArtwork track={{ ...item, title: cleaned.title }} size={48} />
           <span className="im-search-play-overlay">
             {active && playing ? <Pause size={16} /> : <Play size={16} />}
           </span>
@@ -386,11 +352,16 @@ export default function GlobalSearch({
           <b title={item.title || item.filename}>{cleaned.title}</b>
           <small>
             <span className={`im-source-pill is-${item.source}`}>
-              {item.isPlaylist ? 'YouTube Playlist' : item._source || item.source}
+              {item.isPlaylist ? 'YouTube Playlist' : metaLabel}
             </span>{' '}
             {cleaned.artist || 'Unknown artist'}
+            {cleaned.album ? ` \u00b7 ${cleaned.album}` : ''}
             {item.duration > 0 ? ` \u00b7 ${formatDuration(item.duration)}` : ''}
+            {item.language ? ` \u00b7 ${item.language}` : ''}
           </small>
+          {item.availability && (
+            <span className="im-avail-tag">{item.availability}</span>
+          )}
         </div>
         <div className="im-search-row-actions">
           <button type="button" className="im-q-btn" onClick={() => onPlayNext(item)} title="Play Next">Next</button>
@@ -412,9 +383,11 @@ export default function GlobalSearch({
   return (
     <div className="im-global-search im-page-enter">
       <div className="im-search-header">
-        <p className="eyebrow">UNIFIED DISCOVERY</p>
+        <p className="eyebrow">MULTI-SOURCE DISCOVERY</p>
         <h1>Global Search</h1>
-        <p className="im-home-sub">Search your Personal Library, Global Music, Audius, and YouTube in one place.</p>
+        <p className="im-home-sub">
+          Search Library, Global Music, YouTube, Spotify Embeds, Audius, Jamendo, Apple iTunes &amp; Internet Archive concurrently.
+        </p>
       </div>
 
       <div className="im-search-box-wrap">
@@ -427,11 +400,12 @@ export default function GlobalSearch({
             onBlur={() => setTimeout(() => setSuggestionsOpen(false), 160)}
             onChange={e => {
               setQuery(e.target.value);
+              setHasSearchedOnline(false);
               setSuggestionsOpen(true);
               setActiveSuggestionIdx(-1);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search songs, artists, albums, or YouTube playlists (Enter for YouTube)..."
+            placeholder="Search any song, singer, movie, or paste a Spotify URL (press Enter for all sources)..."
             aria-label="Global search input"
           />
           {query && (
@@ -440,9 +414,10 @@ export default function GlobalSearch({
               className="im-search-clear"
               onClick={() => {
                 setQuery('');
-                setAudiusResults([]);
-                setYtSongs([]);
+                setAudiusLiveResults([]);
+                setOnlineResults([]);
                 setYtPlaylists([]);
+                setProviderWarnings([]);
                 setHasSearchedOnline(false);
                 inputRef.current?.focus();
               }}
@@ -452,8 +427,8 @@ export default function GlobalSearch({
               <X size={16} />
             </button>
           )}
-          <button type="button" className="primary im-search-submit" onClick={() => runOnlineSearch(query)}>
-            Search
+          <button type="button" className="primary im-search-submit" onClick={() => runMultiProviderSearch(query)}>
+            {onlineLoading ? 'Searching...' : 'Search All'}
           </button>
         </div>
 
@@ -469,7 +444,7 @@ export default function GlobalSearch({
                 onMouseDown={e => {
                   e.preventDefault();
                   setQuery(sug.label);
-                  runOnlineSearch(sug.label);
+                  runMultiProviderSearch(sug.label);
                 }}
               >
                 <span className="im-sug-kind">{sug.kind}</span>
@@ -481,14 +456,8 @@ export default function GlobalSearch({
       </div>
 
       <div className="im-search-filters">
-        <div className="im-filter-group" role="tablist" aria-label="Source filters">
-          {[
-            ['all', 'All Sources'],
-            ['personal', 'Personal'],
-            ['global', 'Global'],
-            ['audius', 'Audius'],
-            ['youtube', 'YouTube']
-          ].map(([val, label]) => (
+        <div className="im-filter-group" role="tablist" aria-label="Provider filters">
+          {PROVIDER_FILTERS.map(([val, label]) => (
             <button
               type="button"
               key={val}
@@ -496,14 +465,32 @@ export default function GlobalSearch({
               aria-selected={sourceFilter === val}
               className={sourceFilter === val ? 'active' : ''}
               onClick={() => {
-                onSourceFilterChange(val);
-                if (val === 'youtube' && trimmed && !ytSongs.length && !ytPlaylists.length) {
-                  fetchYouTubeSearch(trimmed);
-                  setHasSearchedOnline(true);
+                onSourceFilterChange?.(val);
+                if (trimmed && !['personal', 'global'].includes(val)) {
+                  runMultiProviderSearch(trimmed, languageFilter, val);
                 }
               }}
             >
               {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="im-filter-group im-lang-group" role="group" aria-label="Language filters">
+          <span className="im-lang-label"><Globe2 size={14} /></span>
+          {LANGUAGE_OPTIONS.map(lang => (
+            <button
+              type="button"
+              key={lang.value}
+              className={languageFilter === lang.value ? 'active' : ''}
+              onClick={() => {
+                setLanguageFilter(lang.value);
+                if (trimmed && hasSearchedOnline) {
+                  runMultiProviderSearch(trimmed, lang.value, sourceFilter);
+                }
+              }}
+            >
+              {lang.label}
             </button>
           ))}
         </div>
@@ -547,7 +534,7 @@ export default function GlobalSearch({
                     className="im-history-chip"
                     onClick={() => {
                       setQuery(term);
-                      runOnlineSearch(term);
+                      runMultiProviderSearch(term);
                     }}
                   >
                     <Clock size={13} /> {term}
@@ -556,90 +543,70 @@ export default function GlobalSearch({
               </div>
             </section>
           )}
+          <section className="im-home-section">
+            <div className="im-section-head">
+              <h2><Sparkles size={17} /> Trending Searches</h2>
+            </div>
+            <div className="im-history-chips">
+              {TRENDING_SEARCHES.map(term => (
+                <button
+                  type="button"
+                  key={term}
+                  className="im-history-chip"
+                  onClick={() => {
+                    setQuery(term);
+                    runMultiProviderSearch(term);
+                  }}
+                >
+                  <Search size={13} /> {term}
+                </button>
+              ))}
+            </div>
+          </section>
           <EmptyState
-            icon={<Sparkles size={32} />}
-            title="Search everything in one place"
-            description="Type to filter your Personal Library, Global Music, and Audius automatically, or press Enter to include YouTube Songs & Playlists."
+            compact
+            icon={<Sparkles size={30} />}
+            title="Discover across all music sources"
+            description="Search Tamil, Telugu, Hindi, Malayalam, Kannada & English tracks across YouTube, Spotify Embeds, Audius, Jamendo, Apple iTunes & Internet Archive — or paste any open.spotify.com link."
           />
         </div>
       )}
 
       {trimmed && (
         <div className="im-search-results-stack">
-          {showPersonal && personalMatches.length > 0 && (
+          {providerWarnings.length > 0 && (
+            <div className="im-provider-warnings" role="status">
+              {providerWarnings.map((w, i) => (
+                <div key={`${w.provider}-${i}`} className="im-provider-warn-item">
+                  <b>{w.provider}:</b> {w.message}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(onlineLoading || audiusLoading) && <SkeletonRows count={4} />}
+
+          {!onlineLoading && groupedByProvider.map(([srcKey, list]) => (
+            <section className="im-search-group" key={srcKey}>
+              <h3>{PROVIDER_META[srcKey]?.label || srcKey} ({list.length})</h3>
+              <div className="im-search-list">{list.map(item => renderResultRow(item, srcKey))}</div>
+            </section>
+          ))}
+
+          {!onlineLoading && filteredYtPlaylists.length > 0 && (
             <section className="im-search-group">
-              <h3>Personal Library ({personalMatches.length})</h3>
-              <div className="im-search-list">{personalMatches.map(item => renderResultRow(item, 'p'))}</div>
+              <h3><ListMusic size={16} /> YouTube Playlists ({filteredYtPlaylists.length})</h3>
+              <div className="im-search-list">{filteredYtPlaylists.map(item => renderResultRow(item, 'ytp'))}</div>
             </section>
           )}
 
-          {showGlobal && globalMatches.length > 0 && (
-            <section className="im-search-group">
-              <h3>Global Library ({globalMatches.length})</h3>
-              <div className="im-search-list">{globalMatches.map(item => renderResultRow(item, 'g'))}</div>
-            </section>
-          )}
-
-          {showAudius && (
-            <section className="im-search-group">
-              <h3>Audius ({filteredAudius.length})</h3>
-              {audiusLoading ? (
-                <SkeletonRows count={3} />
-              ) : audiusError ? (
-                <p className="im-search-err">{audiusError}</p>
-              ) : filteredAudius.length > 0 ? (
-                <div className="im-search-list">{filteredAudius.map(item => renderResultRow(item, 'a'))}</div>
-              ) : null}
-            </section>
-          )}
-
-          {showYouTube && (
-            <section className="im-search-group">
-              <div className="im-section-head">
-                <h3>YouTube Songs &amp; Playlists ({filteredYtSongs.length + filteredYtPlaylists.length})</h3>
-                {!hasSearchedOnline && !ytLoading && (
-                  <button type="button" className="im-link-btn" onClick={() => runOnlineSearch(query)}>
-                    Search YouTube for &ldquo;{trimmed}&rdquo;
-                  </button>
-                )}
-              </div>
-              {ytLoading ? (
-                <SkeletonRows count={3} />
-              ) : ytError ? (
-                <p className="im-search-err">{ytError}</p>
-              ) : (
-                <>
-                  {filteredYtSongs.length > 0 && (
-                    <div className="im-search-list">{filteredYtSongs.map(item => renderResultRow(item, 'ytv'))}</div>
-                  )}
-                  {filteredYtPlaylists.length > 0 && (
-                    <div className="im-search-list" style={{ marginTop: 10 }}>
-                      <h4 className="im-subhead"><ListMusic size={15} /> YouTube Playlists ({filteredYtPlaylists.length})</h4>
-                      {filteredYtPlaylists.map(item => renderResultRow(item, 'ytp'))}
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
-          )}
-
-          {!audiusLoading && !ytLoading && totalVisible === 0 && (
+          {!onlineLoading && !audiusLoading && groupedByProvider.length === 0 && filteredYtPlaylists.length === 0 && (
             <EmptyState
               icon={<Search size={30} />}
-              title={`No results for "${trimmed}"`}
-              description="Try a different keyword, switch source filters, or press Search to query YouTube."
+              title={`No results loaded for "${trimmed}"`}
+              description="Press Search All to query YouTube, Apple iTunes, Internet Archive, Audius, Jamendo & Spotify Embeds concurrently."
               actions={[
-                {
-                  label: 'Clear Search',
-                  onClick: () => {
-                    setQuery('');
-                    setAudiusResults([]);
-                    setYtSongs([]);
-                    setYtPlaylists([]);
-                    setHasSearchedOnline(false);
-                  }
-                },
-                { label: 'Search YouTube', primary: true, onClick: () => runOnlineSearch(trimmed) }
+                { label: 'Search All Providers', primary: true, onClick: () => runMultiProviderSearch(trimmed) }
               ]}
             />
           )}

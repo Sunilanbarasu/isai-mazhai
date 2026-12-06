@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronDown, ChevronUp, GripVertical, Heart, Languages, ListMusic, ListPlus,
+  ChevronDown, ChevronUp, Disc3, GripVertical, Heart, Languages, ListMusic, ListPlus,
   Mic2, Pause, Play, Plus, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   Volume2, VolumeX, X
 } from 'lucide-react';
@@ -9,6 +9,7 @@ import {
   cleanTrackTitle, hasTamilScript, parseLrcLyrics, transliterateTamilToLatin
 } from './utils/metadata.js';
 import RainCanvas from './components/RainCanvas.jsx';
+import { clampParticleCount, registerCanvasTask, useMotion } from './utils/motion.js';
 
 export default function NowPlayingOverlay({
   open,
@@ -60,6 +61,11 @@ export default function NowPlayingOverlay({
   const [seekHover, setSeekHover] = useState(null);
   const [useLiveSpectrum, setUseLiveSpectrum] = useState(false);
   const canvasRef = useRef(null);
+  const ringCanvasRef = useRef(null);
+  const artFrameRef = useRef(null);
+  const particleCanvasRef = useRef(null);
+  const audioLevelRef = useRef(0.15);
+  const motion = useMotion();
 
   useEffect(() => {
     if (open) {
@@ -71,73 +77,298 @@ export default function NowPlayingOverlay({
   }, [open, current?.id, showLyricsByDefault]);
 
   useEffect(() => {
-    if (!open || !playing || source === 'youtube' || !analyserNode) {
+    const clearCanvases = () => {
+      if (artFrameRef.current) artFrameRef.current.style.setProperty('--bass-scale', '1');
+      const bc = canvasRef.current;
+      const rc = ringCanvasRef.current;
+      if (bc) bc.getContext('2d')?.clearRect(0, 0, bc.width, bc.height);
+      if (rc) rc.getContext('2d')?.clearRect(0, 0, rc.width, rc.height);
+    };
+
+    if (!open || !playing || motion.isOff) {
       setUseLiveSpectrum(false);
+      audioLevelRef.current = playing ? 0.25 : 0.08;
+      clearCanvases();
       return;
     }
+
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const ringCanvas = ringCanvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    const rCtx = ringCanvas?.getContext('2d');
+    if (!ctx && !rCtx) return;
 
-    const reduceMotion = typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) return;
-
-    const bins = new Uint8Array(analyserNode.frequencyBinCount);
-    let rafId = 0;
+    const barCount = 28;
+    const ringBars = 48;
+    const barPeaks = new Float32Array(barCount);
+    const ringPeaks = new Float32Array(ringBars);
+    const canReadLive = Boolean(analyserNode) && source !== 'youtube' && source !== 'spotify';
+    const bins = canReadLive ? new Uint8Array(analyserNode.frequencyBinCount) : null;
     let nonZeroFrames = 0;
     let zeroStreak = 0;
+    let smoothedBass = 0;
 
-    const renderFrame = () => {
-      if (document.hidden) {
-        rafId = 0;
-        return;
+    const task = registerCanvasTask((now, dt) => {
+      const c1 = palette?.[0] || '#6366F1';
+      const c2 = palette?.[1] || '#22D3EE';
+      const decay = 0.018 * Math.min(2.4, dt / 16.67);
+      let hasLivePcm = false;
+      let bassNorm = 0;
+      let totalEnergy = 0;
+
+      if (bins && analyserNode) {
+        analyserNode.getByteFrequencyData(bins);
+        for (let i = 0; i < bins.length; i++) totalEnergy += bins[i];
+        if (totalEnergy > 0) {
+          hasLivePcm = true;
+          nonZeroFrames++;
+          zeroStreak = 0;
+          audioLevelRef.current = Math.min(1, totalEnergy / (bins.length * 190));
+          bassNorm = Math.min(1, (bins[0] + bins[1] + (bins[2] || 0)) / (3 * 240));
+          if (nonZeroFrames === 2) setUseLiveSpectrum(true);
+        } else {
+          zeroStreak++;
+          if (zeroStreak > 45) setUseLiveSpectrum(false);
+        }
       }
-      analyserNode.getByteFrequencyData(bins);
-      let energy = 0;
-      for (let i = 0; i < bins.length; i++) energy += bins[i];
 
-      if (energy > 0) {
-        nonZeroFrames++;
-        zeroStreak = 0;
-        if (nonZeroFrames === 2) setUseLiveSpectrum(true);
-      } else {
-        zeroStreak++;
-        if (zeroStreak > 45) setUseLiveSpectrum(false);
+      if (!hasLivePcm) {
+        const t = now * 0.004;
+        bassNorm = 0.38 + 0.32 * Math.sin(t * 1.45) * Math.sin(t * 0.65);
+        audioLevelRef.current = 0.26 + bassNorm * 0.35;
       }
 
-      const w = canvas.width;
-      const h = canvas.height;
+      smoothedBass = smoothedBass * 0.72 + bassNorm * 0.28;
+      if (artFrameRef.current) {
+        artFrameRef.current.style.setProperty('--bass-scale', (1 + smoothedBass * 0.03).toFixed(4));
+      }
+
+      // 1. Mirrored vertical bar spectrum below cover with peak-hold caps
+      if (ctx && canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const half = barCount / 2;
+        const gap = 3;
+        const barWidth = Math.max(2, (w - (barCount - 1) * gap) / barCount);
+        const step = bins ? Math.max(1, Math.floor(bins.length / half)) : 1;
+
+        for (let hIdx = 0; hIdx < half; hIdx++) {
+          let val;
+          if (hasLivePcm && bins) {
+            val = bins[Math.min(bins.length - 1, hIdx * step)] / 255;
+          } else {
+            const wave = Math.sin(now * 0.0055 - hIdx * 0.48) * 0.35 + Math.cos(now * 0.0032 + hIdx * 0.7) * 0.25 + 0.42;
+            val = Math.max(0.08, Math.min(0.95, wave * (1 - hIdx * 0.045)));
+          }
+
+          const mirrorPositions = [half - 1 - hIdx, half + hIdx];
+          for (const pos of mirrorPositions) {
+            barPeaks[pos] = Math.max(val, barPeaks[pos] - decay);
+            const barH = Math.max(3, Math.round(val * (h - 6)));
+            const x = pos * (barWidth + gap);
+            const y = h - barH;
+            const grad = ctx.createLinearGradient(0, y, 0, h);
+            grad.addColorStop(0, c2);
+            grad.addColorStop(1, c1);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect?.(x, y, barWidth, barH, 3);
+            if (!ctx.roundRect) ctx.rect(x, y, barWidth, barH);
+            ctx.fill();
+
+            // Peak-hold cap
+            const capY = Math.max(1, h - Math.round(barPeaks[pos] * (h - 6)) - 3);
+            ctx.fillStyle = '#E9EDFA';
+            ctx.fillRect(x, capY, barWidth, 2);
+          }
+        }
+      }
+
+      // 2. Circular mirrored spectrum around cover art with peak-hold caps
+      if (rCtx && ringCanvas && !motion.isOff) {
+        const rw = ringCanvas.width;
+        const rh = ringCanvas.height;
+        const cx = rw / 2;
+        const cy = rh / 2;
+        const baseR = Math.min(rw, rh) * 0.43;
+        const maxLen = Math.min(rw, rh) * 0.065;
+        rCtx.clearRect(0, 0, rw, rh);
+        const halfRing = ringBars / 2;
+
+        for (let i = 0; i < ringBars; i++) {
+          const symIdx = i < halfRing ? i : ringBars - 1 - i;
+          let val;
+          if (hasLivePcm && bins) {
+            val = bins[Math.min(bins.length - 1, Math.floor((symIdx / halfRing) * bins.length))] / 255;
+          } else {
+            val = 0.25 + 0.55 * Math.abs(Math.sin(now * 0.004 + symIdx * 0.38));
+          }
+          ringPeaks[i] = Math.max(val, ringPeaks[i] - decay * 0.85);
+          const angle = (i / ringBars) * Math.PI * 2 - Math.PI / 2;
+          const len = Math.max(3, val * maxLen);
+          const x1 = cx + Math.cos(angle) * baseR;
+          const y1 = cy + Math.sin(angle) * baseR;
+          const x2 = cx + Math.cos(angle) * (baseR + len);
+          const y2 = cy + Math.sin(angle) * (baseR + len);
+
+          rCtx.strokeStyle = i % 2 === 0 ? c2 : c1;
+          rCtx.lineWidth = 2.5;
+          rCtx.lineCap = 'round';
+          rCtx.beginPath();
+          rCtx.moveTo(x1, y1);
+          rCtx.lineTo(x2, y2);
+          rCtx.stroke();
+
+          const capR = baseR + ringPeaks[i] * maxLen + 3;
+          rCtx.fillStyle = 'rgba(255,255,255,0.85)';
+          rCtx.beginPath();
+          rCtx.arc(cx + Math.cos(angle) * capR, cy + Math.sin(angle) * capR, 1.4, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+      }
+    }, { active: true, element: canvas || ringCanvas });
+
+    return () => {
+      task.destroy();
+      clearCanvases();
+    };
+  }, [open, playing, source, analyserNode, motion.isOff, palette]);
+
+  useEffect(() => {
+    const pCanvas = particleCanvasRef.current;
+    if (!open || !playing || motion.isOff || !pCanvas) return;
+    const ctx = pCanvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      pCanvas.width = Math.max(1, pCanvas.parentElement?.clientWidth || window.innerWidth);
+      pCanvas.height = Math.max(1, pCanvas.parentElement?.clientHeight || window.innerHeight);
+    };
+    resize();
+
+    const pCount = clampParticleCount(motion.isExtreme ? 44 : 18, motion.effective, motion.isMobile);
+    const particles = Array.from({ length: pCount }, () => ({
+      x: Math.random() * pCanvas.width,
+      y: Math.random() * pCanvas.height,
+      r: 1.4 + Math.random() * 2.6,
+      vy: 0.25 + Math.random() * 0.55,
+      vx: (Math.random() - 0.5) * 0.28,
+      alpha: 0.16 + Math.random() * 0.28,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    const task = registerCanvasTask((_now, dt) => {
+      const w = pCanvas.width;
+      const h = pCanvas.height;
+      const boost = 1 + (audioLevelRef.current || 0.2) * 2.6;
+      const stepScale = Math.min(2.4, dt / 16.67) * boost;
       ctx.clearRect(0, 0, w, h);
-
-      const barCount = 24;
-      const step = Math.max(1, Math.floor(bins.length / barCount));
-      const gap = 4;
-      const barWidth = Math.max(3, (w - (barCount - 1) * gap) / barCount);
-
-      for (let i = 0; i < barCount; i++) {
-        const val = bins[Math.min(bins.length - 1, i * step)] / 255;
-        const barH = Math.max(4, Math.round(val * h));
-        const x = i * (barWidth + gap);
-        const y = h - barH;
-        const grad = ctx.createLinearGradient(0, y, 0, h);
-        grad.addColorStop(0, '#22D3EE');
-        grad.addColorStop(1, '#6366F1');
-        ctx.fillStyle = grad;
+      for (const p of particles) {
+        p.phase += 0.025 * stepScale;
+        p.y -= p.vy * stepScale;
+        p.x += (p.vx + Math.sin(p.phase) * 0.18) * stepScale;
+        if (p.y < -12) {
+          p.y = h + 10;
+          p.x = Math.random() * w;
+        }
+        ctx.fillStyle = `rgba(255, 255, 255, ${(p.alpha * (0.65 + 0.35 * Math.sin(p.phase))).toFixed(3)})`;
         ctx.beginPath();
-        ctx.roundRect?.(x, y, barWidth, barH, 3);
-        if (!ctx.roundRect) ctx.rect(x, y, barWidth, barH);
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      rafId = requestAnimationFrame(renderFrame);
-    };
+    }, { active: true, element: pCanvas });
 
-    rafId = requestAnimationFrame(renderFrame);
+    window.addEventListener('resize', resize, { passive: true });
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      task.destroy();
+      window.removeEventListener('resize', resize);
     };
-  }, [open, playing, source, analyserNode]);
+  }, [open, playing, motion.effective, motion.isOff, motion.isMobile, motion.isExtreme]);
+
+  const [vinylMode, setVinylMode] = useState(false);
+  const vinylRotorRef = useRef(null);
+  const vinylAngleRef = useRef(0);
+  const vinylVelRef = useRef(0);
+  const tiltWrapRef = useRef(null);
+  const tiltRafRef = useRef(0);
+  const lrcListRef = useRef(null);
+  const shellRef = useRef(null);
+  const swipeStartRef = useRef(null);
+  const [swipeDragY, setSwipeDragY] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+
+  // Smooth Vinyl turntable rotation (decelerates gently on pause via JS velocity lerp)
+  useEffect(() => {
+    if (!open || !vinylMode || motion.isOff) {
+      vinylVelRef.current = 0;
+      return;
+    }
+    const targetVel = playing ? 0.042 : 0;
+    const task = registerCanvasTask((_now, dt) => {
+      const target = playing ? 0.042 : 0;
+      const lerp = Math.min(1, dt * 0.0055);
+      vinylVelRef.current += (target - vinylVelRef.current) * lerp;
+      if (Math.abs(vinylVelRef.current) < 0.0002 && !playing) {
+        vinylVelRef.current = 0;
+        task.setActive(false);
+        return;
+      }
+      vinylAngleRef.current = (vinylAngleRef.current + vinylVelRef.current * dt) % 360;
+      if (vinylRotorRef.current) {
+        vinylRotorRef.current.style.transform = `rotate(${vinylAngleRef.current.toFixed(2)}deg)`;
+      }
+    }, { active: playing || Math.abs(vinylVelRef.current) > 0.0002 });
+    if (playing) vinylVelRef.current = Math.max(vinylVelRef.current, targetVel * 0.12);
+    return () => task.destroy();
+  }, [open, vinylMode, playing, motion.isOff]);
+
+  // 3D tilt from mobile device orientation
+  useEffect(() => {
+    if (!open || motion.isOff || !motion.isMobile || typeof window === 'undefined') return;
+    const onOrient = (e) => {
+      if (!tiltWrapRef.current || e.beta == null || e.gamma == null) return;
+      const rx = Math.max(-10, Math.min(10, (e.beta - 42) * 0.28));
+      const ry = Math.max(-10, Math.min(10, e.gamma * 0.28));
+      tiltWrapRef.current.style.setProperty('--tilt-rx', `${rx.toFixed(2)}deg`);
+      tiltWrapRef.current.style.setProperty('--tilt-ry', `${ry.toFixed(2)}deg`);
+      tiltWrapRef.current.style.setProperty('--spec-x', `${Math.round(50 + ry * 2.5)}%`);
+      tiltWrapRef.current.style.setProperty('--spec-y', `${Math.round(50 - rx * 2.5)}%`);
+    };
+    window.addEventListener('deviceorientation', onOrient, { passive: true });
+    return () => window.removeEventListener('deviceorientation', onOrient);
+  }, [open, motion.isOff, motion.isMobile]);
+
+  useEffect(() => () => {
+    if (tiltRafRef.current) cancelAnimationFrame(tiltRafRef.current);
+  }, []);
+
+  function handleArtPointerMove(e) {
+    if (motion.isOff || motion.isMobile || !tiltWrapRef.current) return;
+    const el = tiltWrapRef.current;
+    const cx = e.clientX;
+    const cy = e.clientY;
+    if (tiltRafRef.current) return;
+    tiltRafRef.current = requestAnimationFrame(() => {
+      tiltRafRef.current = 0;
+      const rect = el.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (cx - rect.left) / Math.max(1, rect.width)));
+      const ny = Math.max(0, Math.min(1, (cy - rect.top) / Math.max(1, rect.height)));
+      const maxDeg = motion.isExtreme ? 12 : 7;
+      el.style.setProperty('--tilt-rx', `${((0.5 - ny) * maxDeg).toFixed(2)}deg`);
+      el.style.setProperty('--tilt-ry', `${((nx - 0.5) * maxDeg).toFixed(2)}deg`);
+      el.style.setProperty('--spec-x', `${Math.round(nx * 100)}%`);
+      el.style.setProperty('--spec-y', `${Math.round(ny * 100)}%`);
+    });
+  }
+
+  function handleArtPointerLeave() {
+    if (!tiltWrapRef.current) return;
+    tiltWrapRef.current.style.setProperty('--tilt-rx', '0deg');
+    tiltWrapRef.current.style.setProperty('--tilt-ry', '0deg');
+    tiltWrapRef.current.style.setProperty('--spec-x', '50%');
+    tiltWrapRef.current.style.setProperty('--spec-y', '20%');
+  }
 
   const cleanedMeta = useMemo(() => {
     if (!current) return { title: '', artist: '', album: '' };
@@ -159,30 +390,89 @@ export default function NowPlayingOverlay({
     return found;
   }, [lrc, currentTime]);
 
+  useEffect(() => {
+    if (!open || !lyricsOpen || activeLrcIdx < 0 || !lrcListRef.current) return;
+    const container = lrcListRef.current;
+    const activeRow = container.children[activeLrcIdx];
+    if (!activeRow) return;
+    const targetTop = activeRow.offsetTop - container.clientHeight / 2 + activeRow.clientHeight / 2;
+    container.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: motion.isOff ? 'auto' : 'smooth'
+    });
+  }, [open, lyricsOpen, activeLrcIdx, motion.isOff]);
+
+  function onSwipeStart(e) {
+    if (e.target.closest('button, input, a, .im-np-lyrics-box, .im-np-queue-drawer')) return;
+    const pt = e.touches ? e.touches[0] : e;
+    swipeStartRef.current = { y: pt.clientY, x: pt.clientX };
+    setIsSwiping(true);
+  }
+
+  function onSwipeMove(e) {
+    if (!swipeStartRef.current) return;
+    const pt = e.touches ? e.touches[0] : e;
+    const rawDy = pt.clientY - swipeStartRef.current.y;
+    const dx = Math.abs(pt.clientX - swipeStartRef.current.x);
+    if (dx > Math.abs(rawDy) && Math.abs(rawDy) < 16) return;
+    const damped = rawDy >= 0 ? rawDy : -Math.pow(-rawDy, 0.52);
+    setSwipeDragY(damped);
+  }
+
+  function onSwipeEnd() {
+    if (!swipeStartRef.current) return;
+    swipeStartRef.current = null;
+    setIsSwiping(false);
+    if (swipeDragY > 110) {
+      setSwipeDragY(0);
+      onClose?.();
+    } else {
+      setSwipeDragY(0);
+    }
+  }
+
   if (!open || !current) return null;
 
   const isPersonal = source === 'personal';
   const isYouTube = source === 'youtube';
+  const isSpotify = source === 'spotify';
+  const isEmbed = isYouTube || isSpotify;
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const displayLyrics = transliterate && tamilAvailable ? transliterateTamilToLatin(rawLyrics) : rawLyrics;
 
   const bgStyle = dynamicBgEnabled && Array.isArray(palette)
     ? {
+        '--np-c1': palette[0],
+        '--np-c2': palette[1],
         background: `radial-gradient(circle at 22% 18%, ${palette[0]}, transparent 60%), linear-gradient(160deg, ${palette[0]} 0%, ${palette[1]} 55%, #070A12 100%)`
       }
     : undefined;
 
   return (
     <div
-      className="im-np-backdrop im-np-flip-enter"
+      className={`im-np-backdrop im-np-flip-enter ${playing ? 'is-playing' : 'is-idle'}`}
       style={bgStyle}
       role="dialog"
       aria-modal="true"
       aria-label="Now Playing"
     >
+      {!motion.isOff && <div className={`im-np-aurora ${playing ? 'is-playing' : 'is-idle'}`} aria-hidden="true" />}
+      {!motion.isOff && playing && <canvas ref={particleCanvasRef} className="im-np-particles" aria-hidden="true" />}
       <RainCanvas active={open && playing} dropCount={28} />
       <div className="im-np-scrim" />
-      <div className="im-np-shell">
+      <div
+        ref={shellRef}
+        className={`im-np-shell ${isSwiping ? 'is-swiping' : ''}`}
+        style={swipeDragY ? { transform: `translate3d(0, ${swipeDragY.toFixed(1)}px, 0)` } : undefined}
+        onTouchStart={onSwipeStart}
+        onTouchMove={onSwipeMove}
+        onTouchEnd={onSwipeEnd}
+        onTouchCancel={onSwipeEnd}
+        onPointerDown={e => { if (e.pointerType === 'touch') onSwipeStart(e); }}
+        onPointerMove={e => { if (e.pointerType === 'touch') onSwipeMove(e); }}
+        onPointerUp={e => { if (e.pointerType === 'touch') onSwipeEnd(); }}
+      >
+        <div className="im-np-drag-handle" aria-hidden="true"><span /></div>
         <header className="im-np-topbar">
           <button
             type="button"
@@ -200,6 +490,7 @@ export default function NowPlayingOverlay({
           <button
             type="button"
             className={`im-np-icon-btn ${queueDrawerOpen ? 'is-active' : ''}`}
+            data-im-queue-target="np"
             onClick={() => setQueueDrawerOpen(v => !v)}
             title="Slide-over Queue (Q)"
             aria-label="Toggle Slide-over Queue"
@@ -211,20 +502,55 @@ export default function NowPlayingOverlay({
 
         <div className="im-np-body">
           <div className="im-np-art-col">
-            <div className={`im-np-art-frame ${playing ? 'is-playing' : ''}`}>
-              <TrackArtwork track={{ ...current, title: cleanedMeta.title }} size={320} className="im-np-artwork" />
+            <div
+              ref={tiltWrapRef}
+              className={`im-np-tilt-stage ${vinylMode ? 'is-vinyl-mode' : ''}`}
+              onPointerMove={handleArtPointerMove}
+              onPointerLeave={handleArtPointerLeave}
+            >
+              <div ref={artFrameRef} className={`im-np-art-frame ${playing ? 'is-playing' : 'is-idle'} ${vinylMode ? 'is-vinyl' : ''}`}>
+                {!motion.isOff && <span className={`im-np-halo ${playing ? 'is-playing' : 'is-idle'}`} aria-hidden="true" />}
+                {!motion.isOff && (
+                  <canvas
+                    ref={ringCanvasRef}
+                    width={376}
+                    height={376}
+                    className="im-np-ring-spectrum"
+                    aria-hidden="true"
+                  />
+                )}
+                <div key={current.id} className="im-np-cover-stage im-np-track-enter">
+                  {!motion.isOff && <span className="im-np-wash" aria-hidden="true" />}
+                  <div ref={vinylRotorRef} className={`im-vinyl-rotor ${vinylMode ? 'is-vinyl' : ''}`}>
+                    <TrackArtwork track={{ ...current, title: cleanedMeta.title }} size={320} className="im-np-artwork" />
+                    {vinylMode && (
+                      <>
+                        <span className="im-vinyl-grooves" aria-hidden="true" />
+                        <span className="im-vinyl-spindle" aria-hidden="true" />
+                      </>
+                    )}
+                  </div>
+                  <span className="im-np-specular" aria-hidden="true" />
+                </div>
+                {vinylMode && (
+                  <div className={`im-vinyl-tonearm ${playing ? 'is-engaged' : 'is-parked'}`} aria-hidden="true">
+                    <span className="im-tonearm-pivot" />
+                    <span className="im-tonearm-shaft" />
+                    <span className="im-tonearm-head" />
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="im-np-visualizer-wrap" title={isYouTube || !useLiveSpectrum ? 'Decorative visualizer' : 'Live audio spectrum'}>
+            <div className="im-np-visualizer-wrap" title={!useLiveSpectrum || isEmbed ? 'Audio-reactive spectrum' : 'Live audio spectrum'}>
               <canvas
                 ref={canvasRef}
-                width={260}
-                height={34}
-                className={`im-np-spectrum ${useLiveSpectrum && playing && !isYouTube ? 'is-visible' : 'is-hidden'}`}
+                width={280}
+                height={42}
+                className={`im-np-spectrum ${playing && !motion.isOff ? 'is-visible' : 'is-hidden'}`}
                 aria-hidden="true"
               />
-              {/* Decorative CSS fallback: YouTube IFrame and CORS-opaque streams cannot expose PCM data via AnalyserNode */}
-              {(!useLiveSpectrum || isYouTube || !playing) && (
+              {(!playing || motion.isOff) && (
                 <div className={`im-np-deco-bars ${playing ? 'is-playing' : ''}`} aria-hidden="true">
                   {Array.from({ length: 16 }, (_, idx) => (
                     <span key={idx} style={{ '--idx': idx }} />
@@ -238,16 +564,25 @@ export default function NowPlayingOverlay({
                 Switch / View Official YouTube Player
               </button>
             )}
+            {isSpotify && (
+              <p className="im-np-yt-hint" style={{ cursor: 'default' }}>
+                Playing via Official Spotify Embed (controls live inside docked embed)
+              </p>
+            )}
           </div>
 
           <div className="im-np-info-col">
-            <div className="im-np-heading">
+            <div key={`title-${current.id}`} className="im-np-heading im-np-track-enter">
               <div className="im-np-titles">
-                <h2>{cleanedMeta.title}</h2>
-                <p>
-                  {cleanedMeta.artist || (isYouTube ? 'YouTube' : 'Unknown artist')}
-                  {cleanedMeta.album ? ` \u00b7 ${cleanedMeta.album}` : ''}
-                </p>
+                <span className={`im-np-title-mask ${cleanedMeta.title.length > 26 ? 'im-marquee-wrap' : ''}`}>
+                  <h2 className={cleanedMeta.title.length > 26 ? 'im-marquee-track' : ''}>{cleanedMeta.title}</h2>
+                </span>
+                <span className="im-np-title-mask">
+                  <p>
+                    {cleanedMeta.artist || (isYouTube ? 'YouTube' : 'Unknown artist')}
+                    {cleanedMeta.album ? ` \u00b7 ${cleanedMeta.album}` : ''}
+                  </p>
+                </span>
               </div>
               {isPersonal && (
                 <button
@@ -319,7 +654,7 @@ export default function NowPlayingOverlay({
               </button>
               <button
                 type="button"
-                className="im-np-play-btn"
+                className="im-np-play-btn im-play-morph"
                 onClick={onTogglePlay}
                 title={playing ? 'Pause (Space)' : 'Play (Space)'}
                 aria-label={playing ? 'Pause' : 'Play'}
@@ -369,6 +704,14 @@ export default function NowPlayingOverlay({
             </div>
 
             <div className="im-np-actions-bar">
+              <button
+                type="button"
+                className={vinylMode ? 'is-active' : ''}
+                onClick={() => setVinylMode(v => !v)}
+                title="Toggle Vinyl turntable mode"
+              >
+                <Disc3 size={16} /> Vinyl
+              </button>
               <button type="button" onClick={() => onAddToQueue(current)} title="Add current track to queue">
                 <ListPlus size={16} /> Add to Queue
               </button>
@@ -419,19 +762,28 @@ export default function NowPlayingOverlay({
                 </div>
                 {hasLyrics ? (
                   lrc.isSynced ? (
-                    <div className="im-np-lrc-list">
+                    <div ref={lrcListRef} className="im-np-lrc-list">
                       {lrc.lines.map((line, i) => {
                         const text = transliterate && hasTamilScript(line.text)
                           ? transliterateTamilToLatin(line.text)
                           : line.text;
+                        const isActive = i === activeLrcIdx;
+                        const isPast = activeLrcIdx >= 0 && i < activeLrcIdx;
+                        const isNext = activeLrcIdx >= 0 && i > activeLrcIdx;
+                        const nextLineTime = lrc.lines[i + 1]?.time ?? (duration || line.time + 4);
+                        const span = Math.max(0.5, nextLineTime - line.time);
+                        const sweepPct = isActive
+                          ? Math.min(100, Math.max(0, ((currentTime - line.time) / span) * 100))
+                          : (isPast ? 100 : 0);
                         return (
                           <button
                             key={i}
                             type="button"
-                            className={`im-np-lrc-line ${i === activeLrcIdx ? 'is-active' : ''}`}
+                            className={`im-np-lrc-line ${isActive ? 'is-active' : ''} ${isPast ? 'is-past' : ''} ${isNext ? 'is-next' : ''}`}
+                            style={{ '--lrc-progress': `${sweepPct.toFixed(1)}%` }}
                             onClick={() => onSeek?.(line.time)}
                           >
-                            {text || '\u266A'}
+                            <span>{text || '\u266A'}</span>
                           </button>
                         );
                       })}

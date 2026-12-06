@@ -17,15 +17,16 @@ export default function CommandPalette({
   onOpenFolder,
   onOpenPage,
   onOpenFullSearch,
-  onRunAction
+  onRunAction,
+  initialQuery = ''
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
-    setQuery('');
+    setQuery(initialQuery || '');
     setSelectedIdx(0);
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
@@ -45,7 +46,10 @@ export default function CommandPalette({
       { id: 'act-smartdj', group: 'Actions', label: 'Start Smart DJ', sub: 'Queue tailored recommendations', icon: Sparkles, run: () => onRunAction?.('smartDj') },
       { id: 'act-online', group: 'Actions', label: 'Open Online Music', sub: 'Search YouTube & Audius', icon: Compass, run: () => onRunAction?.('openOnline') },
       { id: 'act-jam', group: 'Actions', label: 'Open Jam Rooms', sub: 'Listen live with friends', icon: Radio, run: () => onRunAction?.('openJam') },
-      { id: 'act-settings', group: 'Actions', label: 'Open Player Settings & 10-Band EQ', sub: 'Audio speed, crossfade & equalizer', icon: SlidersHorizontal, run: () => onRunAction?.('openSettings') }
+      { id: 'act-settings', group: 'Actions', label: 'Open Player Settings & 10-Band EQ', sub: 'Audio speed, crossfade & equalizer', icon: SlidersHorizontal, run: () => onRunAction?.('openSettings') },
+      { id: 'act-motion-off', group: 'Appearance', label: 'Motion Intensity: Off', sub: 'Disable ambient loops & motion effects', icon: Sparkles, run: () => onRunAction?.('motion:off') },
+      { id: 'act-motion-balanced', group: 'Appearance', label: 'Motion Intensity: Balanced', sub: 'Fluid UI animations with battery safety', icon: Sparkles, run: () => onRunAction?.('motion:balanced') },
+      { id: 'act-motion-extreme', group: 'Appearance', label: 'Motion Intensity: Extreme', sub: 'Full magnetic hover, tilt & particle visuals', icon: Sparkles, run: () => onRunAction?.('motion:extreme') }
     ];
 
     folders.forEach((f) => {

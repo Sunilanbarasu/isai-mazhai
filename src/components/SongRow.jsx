@@ -36,6 +36,7 @@ export function SongRow({
   const [draftArtist, setDraftArtist] = useState(song.artist || cleaned.artist);
   const [draftAlbum, setDraftAlbum] = useState(song.album || cleaned.album);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
+  const [unloveKey, setUnloveKey] = useState(0);
 
   useEffect(() => {
     if (isEditingInline) {
@@ -171,10 +172,11 @@ export function SongRow({
           {!song._isPublic && (
             <button
               type="button"
-              key={`heart-${heartBurstKey}`}
-              className={`iconbtn im-heart-btn ${song.favorite ? 'liked' : ''} ${heartBurstKey > 0 ? 'is-bursting' : ''}`}
+              key={`heart-${heartBurstKey}-${unloveKey}`}
+              className={`iconbtn im-heart-btn ${song.favorite ? 'liked' : ''} ${heartBurstKey > 0 ? 'is-bursting' : ''} ${unloveKey > 0 && !song.favorite ? 'is-unliking' : ''}`}
               onClick={() => {
                 if (!song.favorite) setHeartBurstKey((k) => k + 1);
+                else setUnloveKey((k) => k + 1);
                 onToggleFav?.(song);
               }}
               title={song.favorite ? 'Remove from Favourites' : 'Add to Favourites'}
