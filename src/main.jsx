@@ -33459,13 +33459,18 @@ async function getSongPlaybackUrl(song){
       return;
     }
 
-    setSongs(items=>items.map(song=>song.folder_id===folderId?{...song,folder_id:null}:song));
+    // Remove the folder from every in-memory folder source so the
+    // public-folder sync effect cannot put it back into the sidebar.
     setFolders(items=>items.filter(f=>f.id!==folderId));
+    setPublicFolders(items=>items.filter(f=>f.id!==folderId));
     setPublicFolderSongs(items=>items.filter(link=>link.folder_id!==folderId));
+
+    // Keep songs in the library, simply detach them from the deleted folder.
+    setSongs(items=>items.map(song=>song.folder_id===folderId?{...song,folder_id:null}:song));
 
     if(folder===`folder:${folderId}`) setFolder('all');
 
-    setNotice(`Folder "${target.name}" deleted. Your songs are safe in the library.`);
+    setNotice(`Folder "${target.name}" deleted from your folders. Your songs remain in All Songs.`);
   }
 
   function navigateLibraryFolder(nextFolder){
