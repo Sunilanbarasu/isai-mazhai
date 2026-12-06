@@ -329,6 +329,7 @@ import {
 
 
 import './style.css';
+import JamRooms from './JamRooms';
 
 
 
@@ -448,7 +449,7 @@ const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
 
 
 
-  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
+  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}})
 
 
 
@@ -4062,364 +4063,18 @@ function App(){
 
 
   useEffect(()=>{
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     if(!supabase)return;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    supabase.auth.getSession().then(({data})=>setSession(data.session));
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    return ()=>subscription.unsubscribe();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    let active=true;
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>{
+      if(active)setSession(nextSession);
+    });
+    supabase.auth.getSession().then(({data,error})=>{
+      if(!active)return;
+      if(error)setNotice(error.message);
+      setSession(data?.session||null);
+    });
+    return ()=>{active=false;subscription.unsubscribe();};
   },[]);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  useEffect(()=>{
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    if(session)loadLibrary();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    else{setSongs([]);setFolders([]);setPlaylists([])}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  },[session]);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   async function loadLibrary(){
 
@@ -28992,454 +28647,27 @@ async function getSongPlaybackUrl(song){
 
 
   async function addFolder(){
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    if(!session?.user?.id){setNotice('Please sign in to create a folder.');return;}
     setDialog({type:'folder',isPublic:true});
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     setDialogText('');
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   async function saveFolder(){
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    if(!session?.user?.id){setNotice('Your session expired. Please sign in again.');return;}
     const name=dialogText.trim();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    if(!name)return;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    const {error}=await supabase.from('folders').insert({
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      user_id:session.user.id,
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      name,
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      is_public:dialog?.isPublic!==false
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    if(error)setNotice(error.message);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    else{setDialog(null);await loadLibrary()}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    if(!name){setNotice('Enter a folder name.');return;}
+    const isPublic=dialog?.isPublic!==false;
+    const {data,error}=await supabase.from('folders').insert({
+      user_id:session.user.id,name,is_public:isPublic
+    }).select('*').single();
+    if(error){setNotice('Folder could not be created: '+error.message);return;}
+    setFolders(items=>[...items.filter(f=>f.id!==data.id),data].sort((x,y)=>(x.name||'').localeCompare(y.name||'')));
+    if(isPublic)setPublicFolders(items=>[...items.filter(f=>f.id!==data.id),data].sort((x,y)=>(x.name||'').localeCompare(y.name||'')));
+    setDialog(null);
+    setDialogText('');
+    setFolder('folder:'+data.id);
+    setNotice('Folder created. You can now add songs to it.');
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   async function addPlaylist(){
 
@@ -34202,8 +33430,7 @@ async function getSongPlaybackUrl(song){
     const {error: songError}=await supabase
       .from('songs')
       .update({folder_id:null})
-      .eq('folder_id',folderId)
-      .eq('user_id',session.user.id);
+      .eq('folder_id',folderId);
 
     if(songError){
       setNotice('Could not safely detach songs: '+songError.message);
@@ -35546,7 +34773,7 @@ async function getSongPlaybackUrl(song){
 
 
 
-      : folder.startsWith('playlist:')
+      : (folder.startsWith('playlist:') || (folder.startsWith('folder:') && (folders.find(f=>f.id===folder.slice(7))||publicFolders.find(f=>f.id===folder.slice(7)))?.is_public))
 
 
 
@@ -36311,7 +35538,7 @@ async function getSongPlaybackUrl(song){
 
 
 
-  },[songs,publicSongs,folder,search,sort,playlists,recentIds]);
+  },[songs,publicSongs,folder,search,sort,playlists,recentIds,folders,publicFolders]);
 
 
 
@@ -39547,6 +38774,7 @@ const heading=folder==='global'?'Global Music'
 
 
 
+          <JamRooms supabase={supabase} session={session} songs={[...songs,...publicSongs.map(s=>({...s,_isPublic:true}))]} onPlay={playSong} onPause={()=>{if(audio.current)audio.current.pause();if(audioA.current)audioA.current.pause();if(audioB.current)audioB.current.pause();setPlaying(false);}}/>
           <div className="sidehead">FOLDERS <button onClick={addFolder}><Plus size={16}/></button></div>
 
 
