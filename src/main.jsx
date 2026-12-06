@@ -1,4 +1,4 @@
-﻿import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 
 
@@ -37114,7 +37114,7 @@ const heading=folder==='global'?'Global Music'
 
 
 
-  if(!supabase)return <main className="setup"><div className="brand"><Music2/><h1>Isai Mazhai</h1><p>à®‡à®šà¯ˆ à®®à®´à¯ˆ</p></div><h2>Connect your Supabase project</h2><p>Create <code>.env.local</code> in the project root and add your project URL and publishable key.</p><pre>VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co<br/>VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY</pre><p>Then restart <code>npm run dev</code>.</p></main>;
+  if(!supabase)return <main className="setup"><div className="brand"><Music2/><h1>Isai Mazhai</h1><p>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</p></div><h2>Connect your Supabase project</h2><p>Create <code>.env.local</code> in the project root and add your project URL and publishable key.</p><pre>VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co<br/>VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY</pre><p>Then restart <code>npm run dev</code>.</p></main>;
 
 
 
@@ -38933,7 +38933,7 @@ const heading=folder==='global'?'Global Music'
 
 
 
-      <footer className="auth-footer">à®‡à®šà¯ˆ à®®à®´à¯ˆ Â· MADE FOR THE LOVE OF MUSIC</footer>
+      <footer className="auth-footer">{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'} Â· MADE FOR THE LOVE OF MUSIC</footer>
 
 
 
@@ -39144,7 +39144,7 @@ const heading=folder==='global'?'Global Music'
 
 
 
-        <div className="brand small"><Music2/><div><b>Isai Mazhai</b><small>à®‡à®šà¯ˆ à®®à®´à¯ˆ</small></div></div>
+        <div className="brand small"><Music2/><div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div></div>
 
 
 
