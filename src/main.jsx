@@ -42684,7 +42684,7 @@ const heading=folder==='global'?'Global Music'
 
 
 
-            {currentFolderId()&&(!x.is_public||!x.user_id||x.user_id===session?.user?.id)&&(
+            {currentFolderId()&&([...folders,...publicFolders].some(f=>f.id===currentFolderId()&&(!f.is_public||!f.user_id||f.user_id===session?.user?.id)))&&(
 
 
 

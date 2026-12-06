@@ -88,14 +88,14 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
     await updateQueue([...queue,{id:song.id,title:song.title,artist:song.artist}]);
   }
 
-  async function playNext(index=0){
+  async function playNext(index=0,removeFromQueue=true){
     const item=queue[index];
     if(!item)return;
     const song=songs.find(s=>s.id===item.id);
     if(!song){setMessage('This song is no longer in Global Music.');return;}
     await onPlaySong(song);
     await send({type:'play',songId:song.id});
-    await updateQueue(queue.slice(index+1));
+    if(removeFromQueue)await updateQueue(queue.slice(index+1));
   }
 
   async function leaveRoom(){
@@ -145,7 +145,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
         <h3>Shared queue ({queue.length})</h3>
         <div className="jam-list">
           {queue.map((s,i)=><div key={s.id+'-'+i}>
-            <span>{s.title}</span><button onClick={()=>playNext(i)}>Play</button>
+            <span>{s.title}</span><button onClick={()=>playNext(i,false)}>Play</button>
           </div>)}
           {!queue.length&&<p>No songs in the queue yet.</p>}
         </div>
