@@ -18,14 +18,15 @@ import './style.css';
 import {
   ACCENT_PRESETS, DEFAULT_PREFS, loadStoredPrefs, saveStoredPrefs,
   extractArtworkPalette, getFallbackPalette, SkeletonRows, EmptyState,
-  TrackArtwork, formatDuration, formatShortDate
+  BrandLogo, TrackArtwork, formatDuration, formatShortDate
 } from './UiKit.jsx';
 import HomeDashboard from './HomeDashboard.jsx';
 import GlobalSearch from './GlobalSearch.jsx';
 import { SongRow, VirtualSongList } from './components/SongRow.jsx';
 import { EqualizerBars } from './components/Primitives.jsx';
 import {
-  cleanTrackTitle, extractId3FromFile, cacheLocalTrackArtwork, loadLocalArtworkUrlMap
+  cleanTrackTitle, extractId3FromFile, cacheLocalTrackArtwork, loadLocalArtworkUrlMap,
+  getCachedTrackArtwork, lookupItunesCover
 } from './utils/metadata.js';
 import {
   setMotionHubMode, setFpsDowngradeHandler, isLowSpecDevice,
@@ -43,18 +44,7 @@ function LaunchSplash({open,onSkip}){
         <i/><i/><i/><i/><i/><i/>
       </div>
       <div className="im-splash-inner">
-        <svg className="im-splash-logo" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
-          <defs>
-            <linearGradient id="imSplashGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="var(--accent, #FFB84D)"/>
-              <stop offset="100%" stopColor="var(--accent-2, #39D7E8)"/>
-            </linearGradient>
-          </defs>
-          <circle cx="32" cy="32" r="28" fill="none" stroke="url(#imSplashGrad)" strokeWidth="2.5" className="im-splash-ring"/>
-          <path d="M26 43V21l16-4v19" fill="none" stroke="url(#imSplashGrad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="im-splash-note"/>
-          <circle cx="22" cy="43" r="4.2" fill="url(#imSplashGrad)"/>
-          <circle cx="38" cy="39" r="4.2" fill="url(#imSplashGrad)"/>
-        </svg>
+        <BrandLogo size={64} animated className="im-splash-logo"/>
         <div className="im-splash-wordmark">
           <strong>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</strong>
           <small>ISAI MAZHAI</small>
@@ -653,7 +643,12 @@ function App(){
       setActivePage(page);
       updatePref('lastPage',page);
       setOnlineMusicOpen(false);
+      setJamOpen(false);
+      setAddSongsOpen(false);
     });
+    if(typeof window!=='undefined'){
+      window.scrollTo({top:0,behavior:'auto'});
+    }
     if(window.matchMedia('(max-width: 860px)').matches){
       document.body.classList.remove('nav-open');
     }
@@ -996,8 +991,20 @@ function App(){
 
   useEffect(()=>{
     let active=true;
-    extractArtworkPalette(current?.artwork,current?.title||current?.filename||'isai-mazhai')
-      .then(palette=>{if(active)setArtPalette(palette);});
+    const direct=current?.artwork||getCachedTrackArtwork(current);
+    const seed=current?.title||current?.filename||'isai-mazhai';
+    if(direct){
+      extractArtworkPalette(direct,seed).then(palette=>{if(active)setArtPalette(palette);});
+    } else if(current){
+      extractArtworkPalette('',seed).then(palette=>{if(active)setArtPalette(palette);});
+      lookupItunesCover(current).then(url=>{
+        if(active&&url){
+          extractArtworkPalette(url,seed).then(palette=>{if(active)setArtPalette(palette);});
+        }
+      });
+    } else {
+      extractArtworkPalette('',seed).then(palette=>{if(active)setArtPalette(palette);});
+    }
     return ()=>{active=false};
   },[current?.id,current?.artwork]);
 
@@ -1033,6 +1040,7 @@ function App(){
         if(act.avatarMenuOpen){setAvatarMenuOpen(false);return;}
         if(act.contextMenu){setContextMenu(null);return;}
         if(act.dialog){setDialog(null);return;}
+        if(act.addSongsOpen){setAddSongsOpen(false);return;}
         if(act.settingsOpen){setSettingsOpen(false);return;}
         if(act.nowPlayingOpen){setNowPlayingOpen(false);return;}
         if(act.onlineMusicOpen){setOnlineMusicOpen(false);return;}
@@ -3240,12 +3248,13 @@ async function publishSongToGlobal(song){
         return;
       }
       const cleaned=cleanTrackTitle(current.title||current.filename,current.artist||'',current.album||'');
+      const artUrl=current.artwork||getCachedTrackArtwork(current);
       if(typeof window.MediaMetadata==='function'){
         ms.metadata=new window.MediaMetadata({
           title:cleaned.title,
           artist:cleaned.artist||'Isai Mazhai',
           album:cleaned.album||'Isai Mazhai Cloud',
-          artwork:current.artwork?[{src:current.artwork}]:[]
+          artwork:artUrl?[{src:artUrl}]:[]
         });
       }
       ms.playbackState=playing?'playing':'paused';
@@ -4021,8 +4030,13 @@ async function publishSongToGlobal(song){
     updatePref('lastFolder',nextFolder);
     updatePref('lastPage','library');
     setOnlineMusicOpen(false);
+    setJamOpen(false);
+    setAddSongsOpen(false);
     setSelectedSongIds([]);
     setSelectionMode(false);
+    if(typeof window!=='undefined'){
+      window.scrollTo({top:0,behavior:'auto'});
+    }
     if(window.matchMedia('(max-width: 860px)').matches){
       document.body.classList.remove('nav-open');
     }
@@ -4425,7 +4439,7 @@ const heading=folder==='global'?'Global Music'
 
           <div className="im-guest-brand">
 
-            <span className="im-guest-logo"></span>
+            <BrandLogo size={42}/>
 
             <div><b>ISAI <em>MAZHAI</em></b><small>Global Music Library</small></div>
 
@@ -4488,7 +4502,9 @@ const heading=folder==='global'?'Global Music'
 
                   <b title={song.title||song.filename}>{cleaned.title}</b>
 
-                  <small>{cleaned.artist||'Unknown artist'}{cleaned.album?' - '+cleaned.album:''}</small>
+                  {(cleaned.artist||cleaned.album)&&(
+                    <small>{[cleaned.artist,cleaned.album].filter(Boolean).join(' \u00b7 ')}</small>
+                  )}
 
                 </div>
 
@@ -4579,7 +4595,7 @@ const heading=folder==='global'?'Global Music'
 
       <section className="auth-card">
 
-        <div className="auth-logo"><div className="auth-logo-icon"><Music2 size={28}/></div><div><span>ISAI</span> <b>MAZHAI</b><small>YOUR PERSONAL MUSIC CLOUD</small></div></div>
+        <div className="auth-logo"><BrandLogo size={48}/><div><span>ISAI</span> <b>MAZHAI</b><small>YOUR PERSONAL MUSIC CLOUD</small></div></div>
 
         <div className="auth-art"><div className="art-circle circle-one"></div><div className="art-circle circle-two"></div><div className="art-note">{'\u266B'}</div><div className="art-wave"></div><div className="art-wave wave-two"></div></div>
 
@@ -4698,6 +4714,7 @@ const heading=folder==='global'?'Global Music'
     commandOpen,
     avatarMenuOpen,
     dialog,
+    addSongsOpen,
     settingsOpen,
     nowPlayingOpen,
     onlineMusicOpen,
@@ -4982,7 +4999,7 @@ const heading=folder==='global'?'Global Music'
             {prefs.sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
           </button>
           <div className="brand small">
-            <span className={`im-brand-mark ${playing&&!motion.isOff?'is-playing':''}`}><Music2 size={18}/></span>
+            <BrandLogo size={34} playing={playing&&!motion.isOff}/>
             <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
             {playing&&!motion.isOff&&<EqualizerBars playing size="sm" className="im-logo-eq"/>}
           </div>
@@ -5051,29 +5068,29 @@ const heading=folder==='global'?'Global Music'
           <span className="im-sidebar-active-pill" aria-hidden="true"/>
           <div className="sidebar-brand">
             <div className="brand small">
-              <span className="im-brand-mark"><Music2 size={18}/></span>
+              <BrandLogo size={32}/>
               <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
             </div>
           </div>
-          <button type="button" className={`im-nav-item ${activePage==='home'?'selected':''}`} onClick={()=>navigatePage('home')} title="Home"><Home size={18}/> <span>Home</span></button>
-          <button type="button" className={`im-nav-item ${activePage==='search'?'selected':''}`} onClick={()=>navigatePage('search')} title="Search"><Search size={18}/> <span>Search</span></button>
-          <button type="button" className={`im-nav-item ${onlineMusicOpen?'selected':''}`} onClick={()=>setOnlineMusicOpen(true)} title="Online Music">
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='home'?'selected':''}`} onClick={()=>navigatePage('home')} title="Home"><Home size={18}/> <span>Home</span></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='search'?'selected':''}`} onClick={()=>navigatePage('search')} title="Search"><Search size={18}/> <span>Search</span></button>
+          <button type="button" className={`im-nav-item ${onlineMusicOpen?'selected':''}`} onClick={()=>{setJamOpen(false);setOnlineMusicOpen(true)}} title="Online Music">
             <Cloud size={18}/> <span>Online Music</span>
             {playing&&!motion.isOff&&current&&!['personal','global'].includes(getTrackSource(current))&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
           </button>
-          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='all'?'selected':''}`} onClick={()=>navigateLibraryFolder('all')} title="Your Library">
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='all'?'selected':''}`} onClick={()=>navigateLibraryFolder('all')} title="Your Library">
             <Music2 size={18}/> <span>Your Library</span>
             {playing&&!motion.isOff&&current&&['personal','global'].includes(getTrackSource(current))&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
             <em className="im-nav-count">{songs.filter(s=>!s.deleted_at).length}</em>
           </button>
-          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='favorites'?'selected':''}`} onClick={()=>navigateLibraryFolder('favorites')} title="Liked Songs">
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='favorites'?'selected':''}`} onClick={()=>navigateLibraryFolder('favorites')} title="Liked Songs">
             <Heart size={18}/> <span>Liked Songs</span>
             {playing&&!motion.isOff&&current?.favorite&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
           </button>
-          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='recent'?'selected':''}`} onClick={()=>navigateLibraryFolder('recent')} title="Recently Played"><Clock size={18}/> <span>Recently Played</span></button>
-          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='most'?'selected':''}`} onClick={()=>navigateLibraryFolder('most')} title="Most Played"><ArrowUpDown size={18}/> <span>Most Played</span></button>
-          <button type="button" className={`im-nav-item ${activePage==='stats'?'selected':''}`} onClick={()=>navigatePage('stats')} title="Listening Stats"><BarChart3 size={18}/> <span>Listening Stats</span></button>
-          <button type="button" className={`im-nav-item im-add-songs-nav ${activePage==='library'&&addSongsOpen?'selected':''}`} onClick={()=>{navigatePage('library');setAddSongsOpen(true)}} title="Add Songs"><Upload size={18}/> <span>Add Songs</span></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='recent'?'selected':''}`} onClick={()=>navigateLibraryFolder('recent')} title="Recently Played"><Clock size={18}/> <span>Recently Played</span></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='most'?'selected':''}`} onClick={()=>navigateLibraryFolder('most')} title="Most Played"><ArrowUpDown size={18}/> <span>Most Played</span></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='stats'?'selected':''}`} onClick={()=>navigatePage('stats')} title="Listening Stats"><BarChart3 size={18}/> <span>Listening Stats</span></button>
+          <button type="button" className="im-nav-item im-add-songs-nav" onClick={()=>setAddSongsOpen(true)} title="Add Songs"><Upload size={18}/> <span>Add Songs</span></button>
 
           <div className="sidehead">
             <button type="button" className="im-side-collapse" onClick={()=>setFoldersOpen(v=>!v)} aria-expanded={foldersOpen}>
@@ -5090,7 +5107,7 @@ const heading=folder==='global'?'Global Music'
               <button
                 type="button"
                 title={f.name}
-                className={`im-folder-open im-side-row-btn ${activePage==='library'&&folder===`folder:${f.id}`?'selected':''}`}
+                className={`im-folder-open im-side-row-btn ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder===`folder:${f.id}`?'selected':''}`}
                 onClick={()=>navigateLibraryFolder(`folder:${f.id}`)}
               >
                 <span className="im-side-ico"><FolderOpen size={18}/></span>
@@ -5116,7 +5133,7 @@ const heading=folder==='global'?'Global Music'
           </div>
 
           {playlistsOpen&&playlists.map((p,idx)=>(
-            <div className={`playlist-row im-folder-row im-fan-row ${activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
+            <div className={`playlist-row im-folder-row im-fan-row ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
               <button type="button" className="playlist-name im-side-row-btn" title={p.name} onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}>
                 <span className="im-side-ico"><ListMusic size={18}/></span>
                 <span className="im-folder-label">{p.name}</span>
@@ -5132,9 +5149,9 @@ const heading=folder==='global'?'Global Music'
 
           <div className="sidehead"><span>Library</span></div>
 
-          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='trash'?'selected':''}`} onClick={()=>navigateLibraryFolder('trash')} title="Recently Deleted"><Trash2 size={18}/> <span>Recently Deleted</span> <em className="im-nav-count">{songs.filter(s=>s.deleted_at).length}</em></button>
-          <button type="button" className={`im-nav-item ${jamOpen?'selected':''}`} onClick={()=>setJamOpen(true)} title="Jam Rooms"><Radio size={18}/> <span>Jam Rooms</span></button>
-          <button type="button" className={`im-nav-item ${activePage==='profile'?'selected':''}`} onClick={()=>navigatePage('profile')} title="Profile & Appearance"><User size={18}/> <span>Profile &amp; Appearance</span></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='trash'?'selected':''}`} onClick={()=>navigateLibraryFolder('trash')} title="Recently Deleted"><Trash2 size={18}/> <span>Recently Deleted</span> <em className="im-nav-count">{songs.filter(s=>s.deleted_at).length}</em></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&jamOpen?'selected':''}`} onClick={()=>{setOnlineMusicOpen(false);setJamOpen(true)}} title="Jam Rooms"><Radio size={18}/> <span>Jam Rooms</span></button>
+          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='profile'?'selected':''}`} onClick={()=>navigatePage('profile')} title="Profile & Appearance"><User size={18}/> <span>Profile &amp; Appearance</span></button>
           <button type="button" className="im-nav-item" onClick={()=>setSettingsOpen(true)} title="Settings"><SlidersHorizontal size={18}/> <span>Settings</span></button>
 
         </aside>
@@ -5175,7 +5192,7 @@ const heading=folder==='global'?'Global Music'
               onOpenPlaylist={p=>navigateLibraryFolder(`playlist:${p.id}`)}
               onOpenFolder={f=>navigateLibraryFolder(`folder:${f.id}`)}
               onOpenLibrary={targetFolder=>navigateLibraryFolder(targetFolder||'all')}
-              onOpenAddSongs={()=>{navigatePage('library');setAddSongsOpen(true)}}
+              onOpenAddSongs={()=>setAddSongsOpen(true)}
               onOpenOnlineMusic={()=>setOnlineMusicOpen(true)}
               onOpenSearch={()=>navigatePage('search')}
               onDiscoverQuery={q=>{setSearchSeedQuery(q);navigatePage('search')}}
@@ -5318,208 +5335,6 @@ const heading=folder==='global'?'Global Music'
           )}
 
           {activePage==='library'&&<div className="im-library-page im-page-enter">
-
-          {addSongsOpen&&(
-
-            <div className="im-add-songs-panel">
-
-              <div className="im-add-songs-heading">
-
-                <div><p className="eyebrow">YOUR MUSIC LIBRARY</p><h2>Add Songs</h2><p>Upload audio files or import a ZIP archive.</p></div>
-
-                <button className="iconbtn" onClick={()=>setAddSongsOpen(false)} aria-label="Close Add Songs"><X size={19}/></button>
-
-              </div>
-
-              <label className="im-upload-label" htmlFor="im-upload-folder">Save songs to</label>
-
-              <select id="im-upload-folder" value={uploadFolderId} onChange={e=>setUploadFolderId(e.target.value)}>
-
-                <option value="">Main library</option>
-
-                {folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-
-              </select>
-
-              <div className="im-upload-actions">
-
-                <button onClick={()=>fileInput.current?.click()} disabled={busy}><Upload size={17}/> Choose audio files</button>
-
-                <button className="primary" onClick={()=>zipInput.current?.click()} disabled={busy}><CloudUpload size={17}/> Import ZIP</button>
-
-              </div>
-
-              <input ref={fileInput} hidden type="file" multiple accept="audio/*,.m4a,.flac,.opus" onChange={e=>{uploadFiles(e.target.files,uploadFolderId||null);e.target.value=''}}/>
-
-              <input ref={zipInput} hidden type="file" accept=".zip,application/zip" onChange={e=>{if(e.target.files[0])importZip(e.target.files[0]);e.target.value=''}}/>
-
-              {busy&&<p className="im-upload-status">Uploading songs...</p>}
-
-              <section className="im-import-studio">
-
-                <div className="im-import-title">
-
-                  <div>
-
-                    <p className="eyebrow">MEDIA TOOLS</p>
-
-                    <h3>Import Studio</h3>
-
-                    <p>Convert videos to MP3, download files or save them to your library.</p>
-
-                  </div>
-
-                  <span className="im-import-tag">BETA</span>
-
-                </div>
-
-                <input
-
-                  ref={studioInput}
-
-                  hidden
-
-                  type="file"
-
-                  multiple
-
-                  accept="audio/*,video/*,.mkv,.webm,.avi,.mov"
-
-                  onChange={e=>{
-
-                    prepareStudioFiles(e.target.files);
-
-                    e.target.value='';
-
-                  }}
-
-                />
-
-                <button
-
-                  type="button"
-
-                  className="im-studio-select"
-
-                  onClick={()=>studioInput.current?.click()}
-
-                  disabled={studioBusy || busy}
-
-                >
-
-                  <Upload size={17}/>
-
-                  Choose audio or video files
-
-                </button>
-
-                {studioStatus && <p className="im-studio-status">{studioStatus}</p>}
-
-                {studioItems.length > 0 && (
-
-                  <>
-
-                    <div className="im-studio-list">
-
-                      {studioItems.map(item=>(
-
-                        <div className="im-studio-item" key={item.id}>
-
-                          <div className="im-studio-file">
-
-                            <b>{item.name}</b>
-
-                            <small>{item.status} &middot; {(item.file.size / 1048576).toFixed(2)} MB</small>
-
-                          </div>
-
-                          <button type="button" onClick={()=>downloadStudioItem(item)} disabled={studioBusy}>
-
-                            Download
-
-                          </button>
-
-                          <button
-
-                            type="button"
-
-                            className="im-studio-remove"
-
-                            onClick={()=>setStudioItems(old=>old.filter(x=>x.id!==item.id))}
-
-                            disabled={studioBusy}
-
-                            aria-label={`Remove ${item.name}`}
-
-                          >
-
-                            <X size={15}/>
-
-                          </button>
-
-                        </div>
-
-                      ))}
-
-                    </div>
-
-                    <div className="im-studio-actions">
-
-                      <button type="button" onClick={downloadStudioZip} disabled={studioBusy}>
-
-                        Download all as ZIP
-
-                      </button>
-
-                      <button type="button" className="primary" onClick={saveStudioToLibrary} disabled={studioBusy || busy}>
-
-                        Save to music library
-
-                      </button>
-
-                      <button type="button" onClick={()=>setStudioItems([])} disabled={studioBusy}>
-
-                        Clear
-
-                      </button>
-
-                    </div>
-
-                  </>
-
-                )}
-
-                <div className="im-studio-youtube">
-
-                  <b>Zip folder downloader</b>
-
-                  <p>Open the external downloader to prepare a ZIP folder. Import the downloaded ZIP into Isai Mazhai using the Import ZIP option above.</p>
-
-                  <a
-
-                    className="im-zip-downloader-link"
-
-                    href="https://oneforalldownloader.com/"
-
-                    target="_blank"
-
-                    rel="noopener noreferrer"
-
-                  >
-
-                    Open Zip folder downloader &rarr;
-
-                  </a>
-
-                </div>
-
-              </section>
-
-              <p className="im-upload-help">If a duplicate is found, you can choose to save both copies or keep the existing one.</p>
-
-            </div>
-
-          )}
 
           <div className="im-library-heading">
 
@@ -6182,7 +5997,7 @@ const heading=folder==='global'?'Global Music'
         onOpenPage={navigatePage}
         onOpenFullSearch={term=>{setSearchSeedQuery(term||'');navigatePage('search')}}
         onRunAction={act=>{
-          if(act==='upload'){navigatePage('library');setAddSongsOpen(true);}
+          if(act==='upload'){setAddSongsOpen(true);}
           else if(act==='createPlaylist'){navigatePage('library');setTimeout(()=>document.querySelector('.newplaylist input')?.focus(),60);}
           else if(act==='createFolder'){addFolder();}
           else if(act==='toggleQueue'){setQueueOpen(v=>!v);}
@@ -6198,6 +6013,112 @@ const heading=folder==='global'?'Global Music'
         }}
       />}
     </Suspense>
+
+    {addSongsOpen&&(
+      <div
+        className="modal-backdrop im-modal-backdrop im-add-songs-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add Songs"
+        onClick={()=>setAddSongsOpen(false)}
+      >
+        <div
+          className="app-modal im-modal-panel im-add-songs-modal im-glass"
+          onClick={e=>e.stopPropagation()}
+          onKeyDown={e=>{
+            if(e.key==='Escape'){e.stopPropagation();setAddSongsOpen(false);return;}
+            if(e.key!=='Tab')return;
+            const focusables=e.currentTarget.querySelectorAll('button:not([disabled]), select:not([disabled]), input:not([hidden]):not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+            if(!focusables.length)return;
+            const first=focusables[0];
+            const last=focusables[focusables.length-1];
+            if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+            else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+          }}
+        >
+          <div className="im-add-songs-heading">
+            <div><p className="eyebrow">YOUR MUSIC LIBRARY</p><h2>Add Songs</h2><p>Upload audio files or import a ZIP archive.</p></div>
+            <button type="button" autoFocus className="iconbtn" onClick={()=>setAddSongsOpen(false)} aria-label="Close Add Songs"><X size={19}/></button>
+          </div>
+          <label className="im-upload-label" htmlFor="im-upload-folder">Save songs to</label>
+          <select id="im-upload-folder" value={uploadFolderId} onChange={e=>setUploadFolderId(e.target.value)}>
+            <option value="">Main library</option>
+            {folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+          <div className="im-upload-actions">
+            <button type="button" onClick={()=>fileInput.current?.click()} disabled={busy}><Upload size={17}/> Choose audio files</button>
+            <button type="button" className="primary" onClick={()=>zipInput.current?.click()} disabled={busy}><CloudUpload size={17}/> Import ZIP</button>
+          </div>
+          <input ref={fileInput} hidden type="file" multiple accept="audio/*,.m4a,.flac,.opus" onChange={e=>{uploadFiles(e.target.files,uploadFolderId||null);e.target.value=''}}/>
+          <input ref={zipInput} hidden type="file" accept=".zip,application/zip" onChange={e=>{if(e.target.files[0])importZip(e.target.files[0]);e.target.value=''}}/>
+          {busy&&<p className="im-upload-status">Uploading songs...</p>}
+          <section className="im-import-studio">
+            <div className="im-import-title">
+              <div>
+                <p className="eyebrow">MEDIA TOOLS</p>
+                <h3>Import Studio</h3>
+                <p>Convert videos to MP3, download files or save them to your library.</p>
+              </div>
+              <span className="im-import-tag">BETA</span>
+            </div>
+            <input
+              ref={studioInput}
+              hidden
+              type="file"
+              multiple
+              accept="audio/*,video/*,.mkv,.webm,.avi,.mov"
+              onChange={e=>{prepareStudioFiles(e.target.files);e.target.value='';}}
+            />
+            <button
+              type="button"
+              className="im-studio-select"
+              onClick={()=>studioInput.current?.click()}
+              disabled={studioBusy || busy}
+            >
+              <Upload size={17}/> Choose audio or video files
+            </button>
+            {studioStatus && <p className="im-studio-status">{studioStatus}</p>}
+            {studioItems.length > 0 && (
+              <>
+                <div className="im-studio-list">
+                  {studioItems.map(item=>(
+                    <div className="im-studio-item" key={item.id}>
+                      <div className="im-studio-file">
+                        <b>{item.name}</b>
+                        <small>{item.status} &middot; {(item.file.size / 1048576).toFixed(2)} MB</small>
+                      </div>
+                      <button type="button" onClick={()=>downloadStudioItem(item)} disabled={studioBusy}>Download</button>
+                      <button
+                        type="button"
+                        className="im-studio-remove"
+                        onClick={()=>setStudioItems(old=>old.filter(x=>x.id!==item.id))}
+                        disabled={studioBusy}
+                        aria-label={`Remove ${item.name}`}
+                      >
+                        <X size={15}/>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="im-studio-actions">
+                  <button type="button" onClick={downloadStudioZip} disabled={studioBusy}>Download all as ZIP</button>
+                  <button type="button" className="primary" onClick={saveStudioToLibrary} disabled={studioBusy || busy}>Save to music library</button>
+                  <button type="button" onClick={()=>setStudioItems([])} disabled={studioBusy}>Clear</button>
+                </div>
+              </>
+            )}
+            <div className="im-studio-youtube">
+              <b>Zip folder downloader</b>
+              <p>Open the external downloader to prepare a ZIP folder. Import the downloaded ZIP into Isai Mazhai using the Import ZIP option above.</p>
+              <a className="im-zip-downloader-link" href="https://oneforalldownloader.com/" target="_blank" rel="noopener noreferrer">
+                Open Zip folder downloader &rarr;
+              </a>
+            </div>
+          </section>
+          <p className="im-upload-help">If a duplicate is found, you can choose to save both copies or keep the existing one.</p>
+        </div>
+      </div>
+    )}
 
     {settingsOpen&&<div className="eq-modal-backdrop" onClick={()=>setSettingsOpen(false)}>
       <div className="eq-modal settings-modal" onClick={e=>e.stopPropagation()}>

@@ -1,20 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
-<defs>
-<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
-<path id="d" d="M0,-22 L14.5,2 A16,16 0 1 1 -14.5,2 Z"/>
-</defs>
-<rect width="512" height="512" rx="112" fill="url(#g)"/>
-<g fill="#bff3ff">
-<use href="#d" xlink:href="#d" transform="translate(120 200)"/>
-<use href="#d" xlink:href="#d" transform="translate(165 125)"/>
-<use href="#d" xlink:href="#d" transform="translate(440 115)"/>
-<use href="#d" xlink:href="#d" transform="translate(420 205) scale(.85)"/>
-</g>
-<g fill="#ffffff">
-<ellipse cx="190" cy="350" rx="48" ry="36" transform="rotate(-20 190 350)"/>
-<ellipse cx="330" cy="320" rx="48" ry="36" transform="rotate(-20 330 320)"/>
-<rect x="226" y="170" width="16" height="180"/>
-<rect x="366" y="140" width="16" height="180"/>
-<polygon points="226,170 382,140 382,196 226,226"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="imFavGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="52%" stop-color="#FF3B7F"/>
+      <stop offset="100%" stop-color="#FFB84D"/>
+    </linearGradient>
+    <linearGradient id="imFavSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
+      <stop offset="65%" stop-color="rgba(255,255,255,0)"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#imFavGrad)"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#imFavSheen)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="rgba(255,255,255,0.24)" stroke-width="1.5"/>
+  <path d="M36 14v12.5M36 14c3.6 3.1 8.4 4.2 12 4.6v5.2c-4.3-.4-8.7-2-12-4.6" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36 26.5V36.8" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M30.5 34.5C24.5 34.5 20.5 38.4 20.5 43.2C20.5 47.4 24.4 50.6 29.8 50.6C35 50.6 38.2 47.5 38.2 43.4C38.2 38.2 34.6 34.5 30.5 34.5Z" fill="#FFFFFF"/>
+  <path d="M46 31.5C46 31.5 42.6 35.7 42.6 38.1C42.6 39.9 44.1 41.3 46 41.3C47.9 41.3 49.4 39.9 49.4 38.1C49.4 35.7 46 31.5 46 31.5Z" fill="rgba(255,255,255,0.9)"/>
 </svg>

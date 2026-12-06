@@ -353,8 +353,8 @@ export default function GlobalSearch({
           <small>
             <span className={`im-source-pill is-${item.source}`}>
               {item.isPlaylist ? 'YouTube Playlist' : metaLabel}
-            </span>{' '}
-            {cleaned.artist || 'Unknown artist'}
+            </span>
+            {cleaned.artist ? ` ${cleaned.artist}` : ''}
             {cleaned.album ? ` \u00b7 ${cleaned.album}` : ''}
             {item.duration > 0 ? ` \u00b7 ${formatDuration(item.duration)}` : ''}
             {item.language ? ` \u00b7 ${item.language}` : ''}

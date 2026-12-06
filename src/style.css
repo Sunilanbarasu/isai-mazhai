@@ -5546,45 +5546,54 @@ aside.sidebar .im-add-songs-nav:hover {
   color: #ffffff;
 }
 
-/* Artwork Unique Fallback Monograms & Geometric Patterns */
+/* Brand Logo (Monsoon Sunset rounded square + raindrop note) */
+.im-brand-logo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  box-shadow: 0 8px 22px rgba(255, 59, 127, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
+}
+
+.im-brand-logo svg {
+  display: block;
+}
+
+.im-brand-logo.is-playing {
+  animation: imLogoBreathe 2.6s var(--ease-in-out) infinite alternate;
+}
+
+.im-brand-logo.is-playing::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  z-index: -1;
+  background: conic-gradient(from 0deg, #7C3AED, #FF3B7F, #FFB84D, #7C3AED);
+  filter: blur(8px);
+  opacity: 0.65;
+  animation: imHaloSpin 6s linear infinite;
+}
+
+/* Artwork Fallback Abstract Monsoon Sunset SVG Motifs */
 .im-artwork-fallback {
   position: relative;
   overflow: hidden;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
   color: #ffffff;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-.im-artwork-fallback::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.25;
-}
-
-.im-pattern-0::before {
-  background: radial-gradient(circle at 25% 25%, rgba(255, 255, 255, 0.65), transparent 55%);
-}
-
-.im-pattern-1::before {
-  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.18) 0 6px, transparent 6px 14px);
-}
-
-.im-pattern-2::before {
-  background: radial-gradient(circle at 80% 75%, rgba(34, 211, 238, 0.75), transparent 50%);
-}
-
-.im-pattern-3::before {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), transparent 60%);
-}
-
-.im-artwork-monogram {
-  position: relative;
-  z-index: 1;
+.im-artwork-motif {
+  display: block;
+  width: 100%;
+  height: 100%;
   user-select: none;
+  pointer-events: none;
 }
 
 /* Primitives */
@@ -9601,14 +9610,14 @@ body {
     var(--sec-grad, var(--grad-primary)) border-box !important;
 }
 
-/* Active sidebar pill & folders using section-scoped WCAG AA gradient (>=4.5:1) */
+/* Active sidebar pill & folders: ONE uniform active gradient style app-wide */
 aside.sidebar .im-nav-item.selected,
 .im-folder-open.selected,
 .playlist-row.selected .playlist-name {
-  background: var(--sec-pill-grad, var(--grad-pill)) !important;
+  background: var(--grad-pill) !important;
   color: #ffffff !important;
   text-shadow: 0 1px 2px rgba(10, 6, 18, 0.55);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--sec-b, #EC4899) 35%, transparent);
+  box-shadow: 0 6px 20px rgba(139, 92, 246, 0.34) !important;
 }
 
 /* Primary CTAs & pills: WCAG AA white contrast + coloured shadow glow */
@@ -10271,6 +10280,25 @@ aside.sidebar .im-side-collapse {
   transform: translate(-50%, 4px) rotate(45deg);
 }
 
+.im-tooltip.is-right {
+  transform: translate3d(-4px, -50%, 0) scale(0.95);
+}
+
+.im-tooltip.is-right.is-visible {
+  transform: translate3d(0, -50%, 0) scale(1);
+}
+
+.im-tooltip.is-right::after {
+  left: auto;
+  right: 100%;
+  top: 50%;
+  border-right: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
+  border-top: 0;
+  transform: translate(4px, -50%) rotate(45deg);
+}
+
 @media (hover: none) {
   .im-tooltip {
     display: none !important;
@@ -10327,12 +10355,12 @@ aside.sidebar .im-side-collapse {
   contain-intrinsic-size: auto 260px;
 }
 
-/* Song Row entrance stagger (first 14 rows, 35ms step) + IntersectionObserver scroll reveal */
+/* Song Row entrance stagger (first 14 rows, 35ms step) - never default opacity:0 so rows never stick hidden */
 .song {
   position: relative;
   overflow: hidden;
-  opacity: 0;
-  transform: translate3d(0, 14px, 0) scale(0.98);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
   transition: transform var(--dur-med) var(--ease-out-expo), opacity var(--dur-med) ease, box-shadow var(--dur-med) ease, background var(--dur-fast) ease;
 }
 
@@ -10519,3 +10547,273 @@ html[data-motion="off"] .song {
   transform: none !important;
   filter: none !important;
 }
+
+/* ==========================================================================
+   QA-FIX PART 3: SIDEBAR, HOME CARDS, EQ MODAL, NOW PLAYING, MINI PLAYER & ADD SONGS
+   ========================================================================== */
+
+/* 1. Expanded sidebar min width + non-sticky row fan-in (no ghost duplicates) */
+:root {
+  --sidebar-w: 252px;
+}
+
+@media (min-width: 861px) {
+  .layout:not(.is-sidebar-collapsed) {
+    grid-template-columns: 252px minmax(0, 1fr) !important;
+  }
+  aside.sidebar {
+    width: 252px !important;
+    min-width: 248px;
+  }
+}
+
+.im-fan-row {
+  animation-fill-mode: backwards !important;
+}
+
+/* 2. Home Quick Play & Mood Discovery Cards (consistent height, 2-line clamp title, 1-line subtitle) */
+.im-quick-picks-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.im-quick-pick-card {
+  min-width: 0;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px !important;
+  border-radius: 14px !important;
+  gap: 12px !important;
+}
+
+.im-qp-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.im-qp-meta b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal !important;
+  line-height: 1.28;
+  font-size: 13.5px;
+}
+
+.im-qp-meta small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.im-mood-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.im-mood-card {
+  min-width: 0;
+  min-height: 76px;
+  padding: 16px !important;
+  align-items: center;
+  gap: 12px;
+}
+
+.im-mood-meta b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal !important;
+  line-height: 1.25;
+  font-size: 14.5px;
+}
+
+.im-mood-meta small {
+  margin-top: 3px;
+}
+
+/* 3. Player Settings & 10-Band EQ Modal */
+.eq-modal-backdrop {
+  z-index: 9950 !important;
+  padding: 16px;
+}
+
+.eq-modal-backdrop > .eq-modal.settings-modal {
+  width: min(560px, 92vw) !important;
+  max-width: min(560px, 92vw) !important;
+  max-height: 88vh;
+  overflow-y: auto;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+  padding: 24px !important;
+  border-radius: 20px;
+  background: var(--surface, #160E27) !important;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.eq-modal.settings-modal .settings-section {
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.eq-modal.settings-modal input[type="range"] {
+  accent-color: var(--accent, #FFB84D) !important;
+}
+
+.eq-modal.settings-modal .im-eq-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.eq-modal.settings-modal .im-eq-presets button.is-active {
+  background: var(--accent, #FFB84D) !important;
+  color: #130B22 !important;
+  border-color: transparent !important;
+}
+
+.eq-modal.settings-modal .im-eq-10band {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+  padding: 14px 10px 10px;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.eq-modal.settings-modal .im-eq-band-col {
+  min-width: 0;
+  gap: 6px;
+}
+
+.eq-modal.settings-modal .im-eq-db {
+  color: var(--accent, #FFB84D) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.eq-modal.settings-modal .im-eq-band-col small {
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .eq-modal.settings-modal .im-eq-10band {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+}
+
+/* 4. Add Songs Modal (accessible overlay instead of pushing Library content down) */
+.im-add-songs-backdrop {
+  z-index: 9950 !important;
+  padding: 16px;
+}
+
+.im-add-songs-modal {
+  width: min(560px, 92vw) !important;
+  max-width: min(560px, 92vw) !important;
+  max-height: 88vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  padding: 24px !important;
+  border-radius: 20px;
+}
+
+.im-add-songs-modal select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2, #1D1234);
+  color: var(--text);
+  margin-bottom: 16px;
+}
+
+/* 5. Now Playing Seek vs Compact Volume & Vertical Centering */
+.im-np-panel {
+  justify-content: center;
+}
+
+.im-np-body {
+  margin: auto 0;
+  align-items: center;
+}
+
+.im-np-seek {
+  width: 100%;
+}
+
+.im-np-volume-row {
+  max-width: 240px;
+  margin: 4px auto 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 8px;
+}
+
+.im-np-volume-slider {
+  max-width: 156px;
+  height: 4px;
+  opacity: 0.85;
+}
+
+.im-np-titles h2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.18;
+  margin: 0 0 6px;
+}
+
+/* 6. Mini Player Top Handle, Safe Padding Across All Views & 8px Spacing Rhythm */
+.im-mini-dock .im-mini-handle {
+  width: 36px !important;
+  height: 4px !important;
+  min-width: 36px !important;
+  min-height: 4px !important;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.34);
+  pointer-events: auto;
+}
+
+.app.has-mini-player .content,
+.app.has-mini-player .library,
+.app.has-mini-player .im-home-page,
+.app.has-mini-player .im-search-page,
+.app.has-mini-player .im-profile-page,
+.app.has-mini-player .im-wrapped-page,
+.app.has-mini-player .im-online-list {
+  padding-bottom: calc(var(--player-h, 78px) + var(--nav-h, 0px) + var(--safe-bottom, 0px) + 32px) !important;
+}
+
+.im-pref-card,
+.im-continue-card {
+  padding: 20px !important;
+  border-radius: 16px;
+}
+
+.im-prefs-grid,
+.im-home-section + .im-home-section {
+  gap: 24px;
+}
+

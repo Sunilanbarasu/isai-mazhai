@@ -7,6 +7,11 @@ import { cleanTrackTitle } from '../utils/metadata.js';
 import { useMotion } from '../utils/motion.js';
 import { EqualizerBars } from './Primitives.jsx';
 
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' && typeof document?.createElement === 'function'
+    ? useLayoutEffect
+    : useEffect;
+
 export function SongRow({
   song,
   index = 0,
@@ -38,6 +43,17 @@ export function SongRow({
   const [draftAlbum, setDraftAlbum] = useState(song.album || cleaned.album);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
   const [unloveKey, setUnloveKey] = useState(0);
+  const [durTimedOut, setDurTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (song.duration > 0) {
+      setDurTimedOut(false);
+      return;
+    }
+    setDurTimedOut(false);
+    const t = setTimeout(() => setDurTimedOut(true), 3000);
+    return () => clearTimeout(t);
+  }, [song.id, song.duration]);
 
   useEffect(() => {
     if (isEditingInline) {
@@ -48,7 +64,7 @@ export function SongRow({
   }, [isEditingInline, song.id, song.title, song.artist, song.album]);
 
   const staggerIdx = index < 14 ? index : -1;
-  const metaArtist = cleaned.artist || cleanTrackTitle(song.filename || '').title || 'Personal Library';
+  const metaArtist = cleaned.artist;
 
   return (
     <div
@@ -130,23 +146,20 @@ export function SongRow({
             <b title={song.title || song.filename}>{cleaned.title}</b>
             {isActive && <span className="im-playing-pill">{isPlaying ? 'Playing' : 'Paused'}</span>}
           </div>
-          <small>
-            {metaArtist}
-            {cleaned.album ? ` \u00b7 ${cleaned.album}` : ''}
-            {showFolderLabel && !song._isPublic && (
-              <span className="song-folder-label">
-                {' \u00b7 '}
-                {folderName || 'Unfiled'}
-              </span>
-            )}
-            {view === 'list' && song.created_at ? ` \u00b7 ${formatShortDate(song.created_at)}` : ''}
-          </small>
+          {(metaArtist || cleaned.album || (showFolderLabel && !song._isPublic) || (view === 'list' && song.created_at)) && (
+            <small>
+              {metaArtist}
+              {cleaned.album ? `${metaArtist ? ' \u00b7 ' : ''}${cleaned.album}` : ''}
+              {showFolderLabel && !song._isPublic ? `${(metaArtist || cleaned.album) ? ' \u00b7 ' : ''}${folderName || 'Unfiled'}` : ''}
+              {view === 'list' && song.created_at ? `${(metaArtist || cleaned.album || (showFolderLabel && !song._isPublic)) ? ' \u00b7 ' : ''}${formatShortDate(song.created_at)}` : ''}
+            </small>
+          )}
         </div>
       )}
 
       {view === 'list' && !isEditingInline && (
         <span className="im-song-duration">
-          {song.duration > 0 ? formatDuration(song.duration) : <span className="im-dur-skel" aria-label="Loading duration" />}
+          {song.duration > 0 ? formatDuration(song.duration) : (durTimedOut ? '\u2014' : <span className="im-dur-skel" aria-label="Loading duration" />)}
         </span>
       )}
 
@@ -225,12 +238,13 @@ export function VirtualSongList({
 
   // Re-trigger staggered wave ONLY on sort/filter/folder change (not play ticks)
   useEffect(() => {
+    setRange({ start: 0, end: 60, padTop: 0, padBottom: 0 });
     setWaveEpoch((e) => e + 1);
   }, [listKey]);
 
   // Measure positions cleanly prior to FLIP
   const orderSig = `${view}|${listKey}|${items.slice(0, 40).map((i) => i.id).join(',')}`;
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const container = containerRef.current;
     if (!container || motion.isOff || prevOrderSigRef.current === orderSig) {
       prevOrderSigRef.current = orderSig;
@@ -297,11 +311,11 @@ export function VirtualSongList({
     prevOrderSigRef.current = orderSig;
   }, [orderSig, motion.isOff]);
 
-  // Single IntersectionObserver scroll-reveal (once per mounted item)
+  // Single IntersectionObserver scroll-reveal (re-runs after wave remounts!)
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const nodes = container.querySelectorAll('.song[data-song-id]:not(.is-row-visible)');
+    const nodes = container.querySelectorAll('.song[data-song-id]');
     if (!nodes.length) return;
     if (motion.isOff || typeof IntersectionObserver !== 'function') {
       nodes.forEach((n) => n.classList.add('is-row-visible'));
@@ -314,17 +328,20 @@ export function VirtualSongList({
           io.unobserve(entry.target);
         }
       }
-    }, { rootMargin: '40px 0px', threshold: 0.02 });
+    }, { rootMargin: '60px 0px', threshold: 0.01 });
     nodes.forEach((n) => {
       const r = n.getBoundingClientRect();
-      if (r.top < (window.innerHeight || 800) + 40) n.classList.add('is-row-visible');
+      if (r.top < (window.innerHeight || 800) + 80) n.classList.add('is-row-visible');
       else io.observe(n);
     });
     return () => io.disconnect();
-  }, [orderSig, range.start, range.end, motion.isOff]);
+  }, [orderSig, waveEpoch, range.start, range.end, motion.isOff]);
 
   useEffect(() => {
-    if (!shouldWindow) return;
+    if (!shouldWindow) {
+      setRange({ start: 0, end: total, padTop: 0, padBottom: 0 });
+      return;
+    }
     let rafId = 0;
 
     const measureAndUpdate = () => {
@@ -368,7 +385,7 @@ export function VirtualSongList({
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, [shouldWindow, total, view]);
+  }, [shouldWindow, total, view, listKey]);
 
   if (!total) {
     return (

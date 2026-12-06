@@ -296,10 +296,11 @@ export default function HomeDashboard({
       const key = albumName.toLowerCase();
       const entry = albumMap.get(key) || {
         name: albumName,
-        artist: cleaned.artist || 'Various Artists',
+        artist: cleaned.artist || '',
         artwork: item.artwork || '',
         tracks: []
       };
+      if (!entry.artist && cleaned.artist) entry.artist = cleaned.artist;
       if (!entry.artwork && item.artwork) entry.artwork = item.artwork;
       entry.tracks.push(item);
       albumMap.set(key, entry);
@@ -385,7 +386,9 @@ export default function HomeDashboard({
         </div>
         <div className="im-home-card-meta">
           <b className="im-clamp-2" title={track.title || track.filename}>{cleaned.title}</b>
-          <small>{cleaned.artist || track.filename || 'Unknown artist'}</small>
+          {(cleaned.artist || cleaned.album) && (
+            <small>{cleaned.artist || cleaned.album}</small>
+          )}
         </div>
       </article>
     );
@@ -524,7 +527,9 @@ export default function HomeDashboard({
                 {getSourceBadgeLabel(continueItem)}
               </span>
               <h3>{continueClean.title}</h3>
-              <p>{continueClean.artist || continueItem.filename || 'Unknown artist'}</p>
+              {(continueClean.artist || continueClean.album) && (
+                <p>{[continueClean.artist, continueClean.album].filter(Boolean).join(' \u00b7 ')}</p>
+              )}
             </div>
             <button
               type="button"

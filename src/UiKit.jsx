@@ -1,5 +1,5 @@
-import React from 'react';
-import { getSongVisualToken } from './utils/metadata.js';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { getCachedTrackArtwork, getSongVisualToken, lookupItunesCover } from './utils/metadata.js';
 import { getDefaultMotionIntensity, VALID_MOTION_LEVELS } from './utils/motion.js';
 
 export const ACCENT_PRESETS = {
@@ -282,32 +282,232 @@ export function EmptyState({ icon, title, description, actions = [], compact = f
   );
 }
 
-export function TrackArtwork({ track, size = 44, className = '' }) {
-  const label = track?.title || track?.filename || track?.artist || 'IM';
+export function BrandLogo({ size = 34, playing = false, animated = false, className = '' }) {
+  const uid = useId().replace(/:/g, '');
+  const gradId = `imBrandGrad-${uid}`;
+  const sheenId = `imBrandSheen-${uid}`;
+  const radius = Math.max(8, Math.round(size * 0.28));
+
+  return (
+    <span
+      className={`im-brand-logo ${playing ? 'is-playing' : ''} ${animated ? 'is-animated' : ''} ${className}`.trim()}
+      style={{ width: size, height: size, borderRadius: radius }}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 64 64" width={size} height={size} fill="none">
+        <defs>
+          <linearGradient id={gradId} x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#7C3AED" />
+            <stop offset="52%" stopColor="#FF3B7F" />
+            <stop offset="100%" stopColor="#FFB84D" />
+          </linearGradient>
+          <linearGradient id={sheenId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+            <stop offset="65%" stopColor="rgba(255,255,255,0)" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${gradId})`} />
+        <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${sheenId})`} />
+        <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="rgba(255,255,255,0.24)" strokeWidth="1.5" />
+        {/* Music note stem ending cleanly in a Monsoon raindrop */}
+        <path
+          d="M36 14v12.5M36 14c3.6 3.1 8.4 4.2 12 4.6v5.2c-4.3-.4-8.7-2-12-4.6"
+          stroke="#FFFFFF"
+          strokeWidth="3.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M36 26.5V36.8"
+          stroke="#FFFFFF"
+          strokeWidth="3.8"
+          strokeLinecap="round"
+        />
+        {/* Raindrop body at base of note stem */}
+        <path
+          d="M30.5 34.5C24.5 34.5 20.5 38.4 20.5 43.2C20.5 47.4 24.4 50.6 29.8 50.6C35 50.6 38.2 47.5 38.2 43.4C38.2 38.2 34.6 34.5 30.5 34.5Z"
+          fill="#FFFFFF"
+        />
+        {/* Subtle secondary droplet accent */}
+        <path
+          d="M46 31.5C46 31.5 42.6 35.7 42.6 38.1C42.6 39.9 44.1 41.3 46 41.3C47.9 41.3 49.4 39.9 49.4 38.1C49.4 35.7 46 31.5 46 31.5Z"
+          fill="rgba(255,255,255,0.9)"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function renderArtworkMotif(patternType) {
+  switch (patternType) {
+    case 0: // Vinyl rings
+      return (
+        <g stroke="rgba(255,255,255,0.24)" strokeWidth="1.4" fill="none">
+          <circle cx="32" cy="32" r="24" />
+          <circle cx="32" cy="32" r="18" strokeOpacity="0.18" />
+          <circle cx="32" cy="32" r="12" strokeOpacity="0.3" />
+          <circle cx="32" cy="32" r="4" fill="rgba(255,255,255,0.16)" stroke="none" />
+        </g>
+      );
+    case 1: // Sound waves
+      return (
+        <g stroke="rgba(255,255,255,0.25)" strokeWidth="2" fill="none" strokeLinecap="round">
+          <path d="M4 44 C14 34, 24 52, 34 40 C44 28, 52 46, 60 36" />
+          <path d="M4 32 C14 22, 24 40, 34 28 C44 16, 52 34, 60 24" strokeOpacity="0.2" />
+          <path d="M4 20 C14 12, 24 28, 34 16 C44 6, 52 22, 60 12" strokeOpacity="0.14" />
+        </g>
+      );
+    case 2: // Monsoon rain streaks
+      return (
+        <g stroke="rgba(255,255,255,0.26)" strokeWidth="1.8" strokeLinecap="round">
+          <line x1="12" y1="8" x2="6" y2="24" />
+          <line x1="26" y1="6" x2="18" y2="28" strokeOpacity="0.22" />
+          <line x1="42" y1="10" x2="35" y2="26" />
+          <line x1="56" y1="12" x2="48" y2="34" strokeOpacity="0.2" />
+          <line x1="16" y1="36" x2="9" y2="54" strokeOpacity="0.22" />
+          <line x1="50" y1="40" x2="44" y2="56" />
+        </g>
+      );
+    case 3: // Mandala / geometric petals
+      return (
+        <g stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" fill="none">
+          <circle cx="32" cy="32" r="22" strokeDasharray="3 4" />
+          <circle cx="32" cy="32" r="15" />
+          <circle cx="32" cy="10" r="2.2" fill="rgba(255,255,255,0.28)" stroke="none" />
+          <circle cx="54" cy="32" r="2.2" fill="rgba(255,255,255,0.28)" stroke="none" />
+          <circle cx="32" cy="54" r="2.2" fill="rgba(255,255,255,0.28)" stroke="none" />
+          <circle cx="10" cy="32" r="2.2" fill="rgba(255,255,255,0.28)" stroke="none" />
+        </g>
+      );
+    case 4: // Equaliser bars backdrop
+      return (
+        <g fill="rgba(255,255,255,0.2)">
+          <rect x="8" y="34" width="4" height="22" rx="2" />
+          <rect x="15" y="22" width="4" height="34" rx="2" />
+          <rect x="22" y="28" width="4" height="28" rx="2" />
+          <rect x="38" y="26" width="4" height="30" rx="2" />
+          <rect x="45" y="18" width="4" height="38" rx="2" />
+          <rect x="52" y="32" width="4" height="24" rx="2" />
+        </g>
+      );
+    default: // 5: Sunburst horizon
+      return (
+        <g stroke="rgba(255,255,255,0.24)" strokeWidth="1.4" strokeLinecap="round">
+          <circle cx="32" cy="44" r="18" fill="rgba(255,255,255,0.12)" stroke="none" />
+          <line x1="32" y1="6" x2="32" y2="16" />
+          <line x1="12" y1="14" x2="19" y2="21" />
+          <line x1="52" y1="14" x2="45" y2="21" />
+          <line x1="6" y1="30" x2="14" y2="32" />
+          <line x1="58" y1="30" x2="50" y2="32" />
+        </g>
+      );
+  }
+}
+
+export function TrackArtwork({ track, size = 44, className = '', onArtworkResolved }) {
+  const hostRef = useRef(null);
+  const directArt = track?.artwork || '';
+  const initialCached = directArt || getCachedTrackArtwork(track);
+  const [resolvedUrl, setResolvedUrl] = useState(initialCached);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const label = track?.title || track?.filename || track?.artist || 'Isai Mazhai';
   const token = getSongVisualToken(`${label} ${track?.artist || ''}`);
-  if (track?.artwork) {
+  const cornerRadius = size >= 40 ? 12 : Math.max(8, Math.round(size * 0.25));
+
+  useEffect(() => {
+    setImgFailed(false);
+    if (directArt) {
+      setResolvedUrl(directArt);
+      return;
+    }
+    const cached = getCachedTrackArtwork(track);
+    setResolvedUrl(cached || '');
+    if (cached || !track) return;
+
+    let cancelled = false;
+    const runLookup = () => {
+      lookupItunesCover(track).then(url => {
+        if (!cancelled && url) {
+          setResolvedUrl(url);
+          onArtworkResolved?.(url, track);
+        }
+      });
+    };
+
+    if (size >= 96 || typeof IntersectionObserver === 'undefined') {
+      runLookup();
+      return () => { cancelled = true; };
+    }
+
+    const node = hostRef.current;
+    if (!node) {
+      runLookup();
+      return () => { cancelled = true; };
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(e => e.isIntersecting)) {
+          observer.disconnect();
+          runLookup();
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(node);
+
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [track?.id, track?.title, track?.filename, track?.artist, directArt, size]);
+
+  if (resolvedUrl && !imgFailed) {
     return (
       <img
-        src={track.artwork}
+        ref={hostRef}
+        src={resolvedUrl}
         alt=""
         loading="lazy"
-        className={`im-artwork-img ${className}`}
-        style={{ width: size, height: size }}
+        decoding="async"
+        onError={() => setImgFailed(true)}
+        className={`im-artwork-img ${className}`.trim()}
+        style={{ width: size, height: size, borderRadius: cornerRadius }}
       />
     );
   }
-  const fontSize = Math.max(12, Math.round(size * 0.34));
+
   return (
     <div
-      className={`im-artwork-fallback im-pattern-${token.patternType} ${className}`}
+      ref={hostRef}
+      className={`im-artwork-fallback im-pattern-${token.patternType} ${className}`.trim()}
       style={{
         width: size,
         height: size,
-        fontSize,
-        background: `linear-gradient(${token.angle}deg, ${token.c1}, ${token.c2})`
+        borderRadius: cornerRadius,
+        background: `linear-gradient(${token.angle}deg, ${token.c1} 0%, ${token.c2} 54%, ${token.c3} 100%)`
       }}
+      aria-hidden="true"
     >
-      <span className="im-artwork-monogram">{token.initials}</span>
+      <svg
+        className="im-artwork-motif"
+        viewBox="0 0 64 64"
+        width={size}
+        height={size}
+        fill="none"
+      >
+        {renderArtworkMotif(token.patternType)}
+        <path
+          d="M27.5 41.5V22.8l14.5-3.4v16.5"
+          stroke="rgba(255,255,255,0.9)"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="24" cy="42.5" r="4.2" fill="rgba(255,255,255,0.9)" />
+        <circle cx="38.5" cy="39" r="4.2" fill="rgba(255,255,255,0.9)" />
+      </svg>
     </div>
   );
 }

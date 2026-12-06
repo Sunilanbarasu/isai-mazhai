@@ -578,10 +578,11 @@ export default function NowPlayingOverlay({
                   <h2 className={cleanedMeta.title.length > 26 ? 'im-marquee-track' : ''}>{cleanedMeta.title}</h2>
                 </span>
                 <span className="im-np-title-mask">
-                  <p>
-                    {cleanedMeta.artist || (isYouTube ? 'YouTube' : 'Unknown artist')}
-                    {cleanedMeta.album ? ` \u00b7 ${cleanedMeta.album}` : ''}
-                  </p>
+                  {(cleanedMeta.artist || isYouTube || cleanedMeta.album) && (
+                    <p>
+                      {[cleanedMeta.artist || (isYouTube ? 'YouTube' : ''), cleanedMeta.album].filter(Boolean).join(' \u00b7 ')}
+                    </p>
+                  )}
                 </span>
               </div>
               {isPersonal && (

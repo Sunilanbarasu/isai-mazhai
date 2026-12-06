@@ -361,9 +361,22 @@ export function mountGlobalMotionInteractions() {
     }
     const text = host.getAttribute('data-im-title');
     if (!text) return;
+
+    const inSidebar = Boolean(host.closest('.sidebar'));
+    const isCollapsed = Boolean(document.querySelector('.layout.is-sidebar-collapsed'));
+    if (inSidebar && !isCollapsed) {
+      const labelEl = host.querySelector('.im-folder-label, span:not(.im-side-ico):not(.im-side-row-actions):not(.im-side-count)') || host;
+      const truncated = labelEl.scrollWidth > labelEl.clientWidth + 1;
+      if (!truncated) {
+        hideTooltip();
+        return;
+      }
+    }
+
     if (tooltipHost === host) return;
     hideTooltip();
     tooltipHost = host;
+    const delayMs = inSidebar ? 300 : 150;
     tooltipTimer = setTimeout(() => {
       if (!tooltipHost || !document.contains(tooltipHost)) return;
       if (!tooltipEl) {
@@ -374,11 +387,23 @@ export function mountGlobalMotionInteractions() {
         document.body.appendChild(tooltipEl);
       }
       tooltipEl.textContent = text;
-      tooltipEl.classList.remove('is-below');
+      tooltipEl.classList.remove('is-below', 'is-right');
       tooltipEl.classList.add('is-visible');
       const r = tooltipHost.getBoundingClientRect();
       const tr = tooltipEl.getBoundingClientRect();
       const vw = window.innerWidth || 1200;
+      const vh = window.innerHeight || 800;
+
+      if (inSidebar) {
+        tooltipEl.classList.add('is-right');
+        const rightSpace = vw - r.right - 16;
+        const left = rightSpace >= tr.width ? r.right + 8 : Math.max(8, vw - tr.width - 8);
+        const top = Math.max(8, Math.min(vh - tr.height - 8, r.top + r.height / 2));
+        tooltipEl.style.left = `${Math.round(left)}px`;
+        tooltipEl.style.top = `${Math.round(top)}px`;
+        return;
+      }
+
       const left = Math.max(8 + tr.width / 2, Math.min(vw - 8 - tr.width / 2, r.left + r.width / 2));
       let top = r.top - tr.height - 10;
       if (top < 8) {
@@ -387,7 +412,7 @@ export function mountGlobalMotionInteractions() {
       }
       tooltipEl.style.left = `${Math.round(left)}px`;
       tooltipEl.style.top = `${Math.round(top)}px`;
-    }, 150);
+    }, delayMs);
   };
 
   const onPointerOut = (e) => {

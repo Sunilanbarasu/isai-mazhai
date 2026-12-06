@@ -1,6 +1,8 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import { ArrowRight, ArrowUpRight, Disc3, LogIn, Music2, Sparkles, Users, X } from 'lucide-react';
+import { cleanTrackTitle } from './utils/metadata.js';
 import { clampParticleCount, useMotion } from './utils/motion.js';
+import { BrandLogo } from './UiKit.jsx';
 
 export default function JamRooms({supabase,session,songs,audio,current,playing,onPlaySong,onClose}) {
   const motion = useMotion();
@@ -307,7 +309,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
 
       <header className="jam-header">
         <div className="jam-brand">
-          <div className="jam-brand-icon"><Music2 size={24}/></div>
+          <BrandLogo size={50} playing={playing&&!motion.isOff}/>
           <div>
             <small>ISAI MAZHAI PRESENTS</small>
             <h2>Jam <span>Studio</span></h2>
@@ -439,13 +441,16 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
                 <span className="jam-count">{queue.length} tracks</span>
               </div>
               <div className="jam-queue">
-                {queue.map((song,i)=><div className="jam-track" key={song.id+'-'+i}>
-                  <div className="jam-track-number">{String(i+1).padStart(2,'0')}</div>
-                  <div className="jam-track-art">♫</div>
-                  <div className="jam-track-info"><strong>{song.title}</strong><small>{song.artist||'Unknown artist'}</small></div>
-                  <button className="jam-track-play" onClick={()=>playNext(i,false)} title="Play without removing from queue">▶</button>
-                  {isHost&&<button className="jam-track-next" onClick={()=>playNext(i,true)} title="Play and advance queue">↗</button>}
-                </div>)}
+                {queue.map((song,i)=>{
+                  const cleaned=cleanTrackTitle(song.title||song.filename,song.artist||'',song.album||'');
+                  return <div className="jam-track" key={song.id+'-'+i}>
+                    <div className="jam-track-number">{String(i+1).padStart(2,'0')}</div>
+                    <div className="jam-track-art">♫</div>
+                    <div className="jam-track-info"><strong>{cleaned.title}</strong>{cleaned.artist&&<small>{cleaned.artist}</small>}</div>
+                    <button className="jam-track-play" onClick={()=>playNext(i,false)} title="Play without removing from queue">▶</button>
+                    {isHost&&<button className="jam-track-next" onClick={()=>playNext(i,true)} title="Play and advance queue">↗</button>}
+                  </div>;
+                })}
                 {!queue.length&&<div className="jam-empty"><span>♫</span><strong>Your queue is waiting</strong><p>Add some Global Music tracks below to start the vibe.</p></div>}
               </div>
             </section>
@@ -473,9 +478,10 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
               <div className="jam-search-results">
                 {filtered.map(song=>{
                   const added=queue.some(item=>item.id===song.id);
+                  const cleaned=cleanTrackTitle(song.title||song.filename,song.artist||'',song.album||'');
                   return <div className="jam-search-track" key={song.id}>
                     <div className="jam-search-art">♫</div>
-                    <div className="jam-search-info"><strong>{song.title}</strong><small>{song.artist||'Unknown artist'}</small></div>
+                    <div className="jam-search-info"><strong>{cleaned.title}</strong>{cleaned.artist&&<small>{cleaned.artist}</small>}</div>
                     <button disabled={added} onClick={()=>addSong(song)}>{added?'✓':'＋'}</button>
                   </div>;
                 })}

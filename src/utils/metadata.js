@@ -1,74 +1,144 @@
-const AUDIO_EXT_RE = /\.(mp3|m4a|flac|wav|aac|ogg|opus|webm|mkv|mp4)$/i;
-const NOISE_BRACKET_RE = /[\[(]([^)\]]*\b(hd|4k|hq|video\s*song|lyric(?:al)?(?:\s*video)?|official(?:\s*(?:video|audio|lyric))?|full\s*(?:video\s*)?song|masstamilan|tamilwire|isaimini|starmusiq|320\s*kbps|128\s*kbps|audio)\b[^)\]]*)[\])]/gi;
-const NOISE_WORD_RE = /\b(official\s+(?:music\s+)?(?:video|audio|lyric(?:al)?)|full\s+(?:video\s+)?song|lyric(?:al)?\s+video|video\s+song|masstamilan(?:\.com|\.dev|\.io)?|starmusiq|tamilwire|isaimini|320\s*kbps|128\s*kbps|ultra\s*hd|4k\s*hd|full\s*hd|hd)\b/gi;
+const AUDIO_EXT_RE = /\.(mp3|m4a|flac|wav|aac|ogg|opus|webm|mkv|mkv|mp4)$/i;
+const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu;
+const NOISE_BRACKET_RE = /[\[(]([^)\]]*\b(hd|4k|hq|video\s*song|lyric(?:al)?(?:\s*video)?|official(?:\s*(?:video|audio|lyric|channel|music))?|full\s*(?:video\s*)?song|shorts?|masstamilan|tamilwire|isaimini|starmusiq|320\s*kbps|128\s*kbps|audio)\b[^)\]]*)[\])]/gi;
+const NOISE_WORD_RE = /(?:\b(?:official(?:\s+(?:music\s+)?(?:video|audio|lyric(?:al)?|channel))?|full\s+(?:video\s+)?song|lyric(?:al)?\s+video|video\s+song|video|shorts?|topic|records?|music\s*channel|masstamilan(?:\.com|\.dev|\.io)?|starmusiq|tamilwire|isaimini|320\s*kbps|128\s*kbps|ultra\s*hd|4k\s*hd|full\s*hd|hd)|vevo)\b/gi;
+const UNKNOWN_ARTIST_RE = /^(unknown(\s*artist)?|various(\s*artists)?|none|null|na|n\/a|artist)$/i;
+
+export function cleanArtistName(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  let s = raw
+    .replace(EMOJI_RE, ' ')
+    .replace(/#[a-z0-9_]+/gi, ' ')
+    .replace(NOISE_BRACKET_RE, ' ')
+    .replace(NOISE_WORD_RE, ' ')
+    .replace(/\s*-\s*topic\b/gi, ' ')
+    .replace(/\s+[x×]\s*(?:\.{2,}|\u2026|$).*$/gi, '')
+    .replace(/\s+[x×]\s+/gi, ', ')
+    .replace(/\.{2,}\s*$/g, '')
+    .replace(/\u2026\s*$/g, '')
+    .replace(/[|•·]+/g, ', ')
+    .replace(/\s*,\s*,+/g, ', ')
+    .replace(/^[\s\-–—,:;]+|[\s\-–—,:;]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!s || s.length < 2 || UNKNOWN_ARTIST_RE.test(s) || /^\d+$/.test(s)) return '';
+  return s;
+}
+
+export function cleanAlbumName(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  let s = raw
+    .replace(EMOJI_RE, ' ')
+    .replace(/#[a-z0-9_]+/gi, ' ')
+    .replace(NOISE_BRACKET_RE, ' ')
+    .replace(NOISE_WORD_RE, ' ')
+    .replace(/\.{2,}\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–—|•·]+|[\s\-–—|•·]+$/g, '')
+    .trim();
+  if (!s || /^(unknown(\s*album)?|none|null)$/i.test(s)) return '';
+  return s;
+}
 
 export function cleanTrackTitle(rawTitle = '', existingArtist = '', existingAlbum = '') {
   let base = String(rawTitle || '').trim();
   if (!base) {
-    return { title: 'Untitled Track', artist: existingArtist || '', album: existingAlbum || '' };
+    return {
+      title: 'Untitled Track',
+      artist: cleanArtistName(existingArtist),
+      album: cleanAlbumName(existingAlbum)
+    };
+  }
+
+  let guessedArtist = cleanArtistName(existingArtist);
+  let guessedAlbum = cleanAlbumName(existingAlbum);
+
+  // Extract trailing artist when emojis separated title from truncated "Artist x..." collab junk
+  const emojiCollabMatch = base.match(/^(.+?)\s*[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]+\s+(.+?)\s+[x×]\s*(?:\.{2,}|\u2026|$).*$/u);
+  if (emojiCollabMatch && !guessedArtist) {
+    guessedArtist = cleanArtistName(emojiCollabMatch[2]);
+    base = emojiCollabMatch[1].trim();
   }
 
   base = base
     .replace(AUDIO_EXT_RE, '')
+    .replace(EMOJI_RE, ' ')
+    .replace(/#[a-z0-9_]+/gi, ' ')
     .replace(/[_]+/g, ' ')
     .replace(NOISE_BRACKET_RE, ' ')
     .replace(NOISE_WORD_RE, ' ')
     .replace(/\(\s*\)|\[\s*\]/g, ' ')
+    .replace(/\s+[x×]\s*(?:\.{2,}|\u2026|$).*$/gi, '')
+    .replace(/\.{2,}\s*$/g, '')
+    .replace(/\u2026\s*$/g, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s\-–—|•·]+|[\s\-–—|•·]+$/g, '')
     .trim();
 
   let title = base || String(rawTitle).replace(AUDIO_EXT_RE, '').trim() || 'Untitled Track';
-  let guessedArtist = existingArtist ? String(existingArtist).trim() : '';
-  let guessedAlbum = existingAlbum ? String(existingAlbum).trim() : '';
 
   if (title.includes('|')) {
     const parts = title.split('|').map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2) {
       title = parts[0];
-      if (!guessedArtist && parts[1]) guessedArtist = parts[1];
-      if (!guessedAlbum && parts[2]) guessedAlbum = parts[2];
+      if (!guessedArtist && parts[1]) guessedArtist = cleanArtistName(parts[1]);
+      if (!guessedAlbum && parts[2]) guessedAlbum = cleanAlbumName(parts[2]);
     }
   } else {
+    const featMatch = title.match(/\b(?:feat\.?|ft\.?|featuring)\s+(.+)$/i);
+    if (featMatch && !guessedArtist) {
+      guessedArtist = cleanArtistName(featMatch[1]);
+      title = title.slice(0, featMatch.index).trim();
+    }
     const dashParts = title.split(/\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean);
     if (dashParts.length === 2) {
       const [left, right] = dashParts;
       if (!guessedAlbum && !guessedArtist) {
         if (left.split(/\s+/).length <= 3 && right.split(/\s+/).length >= 2) {
-          guessedAlbum = left;
+          guessedAlbum = cleanAlbumName(left);
           title = right;
         } else {
           title = left;
-          guessedArtist = right;
+          guessedArtist = cleanArtistName(right);
         }
       } else if (!guessedArtist && right.toLowerCase() !== guessedAlbum.toLowerCase()) {
         title = left;
-        guessedArtist = right;
+        guessedArtist = cleanArtistName(right);
       }
     } else if (dashParts.length >= 3) {
-      if (!guessedAlbum) guessedAlbum = dashParts[0];
+      if (!guessedAlbum) guessedAlbum = cleanAlbumName(dashParts[0]);
       title = dashParts[1];
-      if (!guessedArtist) guessedArtist = dashParts[2];
+      if (!guessedArtist) guessedArtist = cleanArtistName(dashParts[2]);
+    } else {
+      // Handle "Movie Song Name Artist1, Artist2" tail comma lists when artist missing
+      const commaList = title.match(/^(.+?)\s+([A-Z][a-zA-Z.]+(?:\s+[A-Z][a-zA-Z.]+)?,\s*[A-Z][a-zA-Z.\s,]+)$/);
+      if (commaList && !guessedArtist) {
+        title = commaList[1].trim();
+        guessedArtist = cleanArtistName(commaList[2]);
+      }
     }
   }
 
-  title = title.replace(/\s{2,}/g, ' ').trim();
+  title = title
+    .replace(/\s+[x×]\s+/gi, ' \u00d7 ')
+    .replace(/^[\s\-–—,:;|•·]+|[\s\-–—,:;|•·]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
   return {
     title: title || 'Untitled Track',
-    artist: guessedArtist,
-    album: guessedAlbum
+    artist: cleanArtistName(guessedArtist),
+    album: cleanAlbumName(guessedAlbum)
   };
 }
 
 const GRADIENT_STOPS = [
-  ['#4F46E5', '#06B6D4'],
-  ['#6366F1', '#8B5CF6'],
-  ['#0EA5E9', '#22D3EE'],
-  ['#EC4899', '#6366F1'],
-  ['#14B8A6', '#3B82F6'],
-  ['#F59E0B', '#EF4444'],
-  ['#8B5CF6', '#EC4899'],
-  ['#10B981', '#06B6D4']
+  ['#2E1065', '#7C3AED', '#FF3B7F'],
+  ['#3B0764', '#C026D3', '#FFB84D'],
+  ['#1E1B4B', '#4F46E5', '#39D7E8'],
+  ['#4C0519', '#E11D48', '#F59E0B'],
+  ['#130D2E', '#6D28D9', '#EC4899'],
+  ['#17153B', '#9333EA', '#FB7185']
 ];
 
 export function getSongVisualToken(seedText = '') {
@@ -79,18 +149,219 @@ export function getSongVisualToken(seedText = '') {
     hash |= 0;
   }
   const idx = Math.abs(hash);
-  const [c1, c2] = GRADIENT_STOPS[idx % GRADIENT_STOPS.length];
+  const [c1, c2, c3] = GRADIENT_STOPS[idx % GRADIENT_STOPS.length];
 
-  const words = clean.split(/[\s\-_]+/).filter(Boolean);
-  let initials = 'IM';
-  if (words.length >= 2) {
-    initials = `${Array.from(words[0])[0] || ''}${Array.from(words[1])[0] || ''}`.toUpperCase();
-  } else if (words.length === 1) {
-    initials = Array.from(words[0]).slice(0, 2).join('').toUpperCase();
+  const patternType = idx % 6;
+  return { c1, c2, c3, patternType, angle: 128 + (idx % 48) };
+}
+
+const ITUNES_CACHE_KEY = 'im-itunes-cover-cache-v1';
+const ITUNES_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ITUNES_MAX_CACHE_ENTRIES = 550;
+const ITUNES_MIN_SCORE = 0.46;
+const STOP_WORDS = new Set([
+  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'for', 'and', 'or', 'from',
+  'feat', 'ft', 'featuring', 'with', 'song', 'video', 'audio', 'full', 'official',
+  'lyrical', 'lyric', 'lyrics', 'hd', '4k', 'tamil', 'telugu', 'hindi', 'malayalam',
+  'kannada', 'version', 'ost', 'bgm'
+]);
+
+const memCoverCache = new Map();
+let memCoverLoaded = false;
+const inflightCovers = new Map();
+const fetchQueue = [];
+let activeCoverFetches = 0;
+let backoffUntilTs = 0;
+let consecutiveErrors = 0;
+
+function readStorageCache() {
+  if (memCoverLoaded) return;
+  memCoverLoaded = true;
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = window.localStorage.getItem(ITUNES_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    for (const [k, v] of Object.entries(parsed || {})) {
+      if (v && typeof v.ts === 'number' && now - v.ts < ITUNES_TTL_MS) {
+        memCoverCache.set(k, v);
+      }
+    }
+  } catch {}
+}
+
+function writeStorageCache() {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (memCoverCache.size > ITUNES_MAX_CACHE_ENTRIES) {
+      const entries = [...memCoverCache.entries()].sort((a, b) => (a[1]?.ts || 0) - (b[1]?.ts || 0));
+      const drop = entries.length - ITUNES_MAX_CACHE_ENTRIES;
+      for (let i = 0; i < drop; i++) memCoverCache.delete(entries[i][0]);
+    }
+    const obj = Object.fromEntries(memCoverCache.entries());
+    window.localStorage.setItem(ITUNES_CACHE_KEY, JSON.stringify(obj));
+  } catch {}
+}
+
+function normMatchTokens(text = '') {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 1 && !STOP_WORDS.has(w));
+}
+
+function tokenOverlapScore(queryStr, targetStr) {
+  const qTokens = normMatchTokens(queryStr);
+  const tTokens = normMatchTokens(targetStr);
+  if (!qTokens.length || !tTokens.length) return 0;
+  const qSet = new Set(qTokens);
+  const tSet = new Set(tTokens);
+  let hits = 0;
+  for (const t of qSet) {
+    if (tSet.has(t)) hits++;
+  }
+  const union = new Set([...qSet, ...tSet]).size;
+  const containment = hits / Math.min(qSet.size, tSet.size);
+  const jaccard = hits / union;
+  const qJoin = qTokens.join(' ');
+  const tJoin = tTokens.join(' ');
+  const subBonus = qJoin.length >= 4 && tJoin.includes(qJoin) ? 0.16 : 0;
+  return Math.min(1, containment * 0.55 + jaccard * 0.45 + subBonus);
+}
+
+export function scoreCoverMatch(trackTitle = '', trackArtist = '', candidate = {}) {
+  const candTitle = String(candidate.trackName || candidate.collectionName || '');
+  const candArtist = String(candidate.artistName || '');
+  const candAlbum = String(candidate.collectionName || '');
+  if (!candTitle || !candidate.artworkUrl100) return { score: 0, artworkUrl: '' };
+
+  const titleScore = tokenOverlapScore(trackTitle, candTitle);
+  const artistScore = trackArtist ? tokenOverlapScore(trackArtist, `${candArtist} ${candAlbum}`) : 0;
+  const reverseCheck = !trackArtist ? tokenOverlapScore(trackTitle, `${candTitle} ${candAlbum}`) : 0;
+
+  let score = titleScore;
+  if (trackArtist) {
+    score = titleScore * 0.72 + artistScore * 0.28;
+    if (titleScore < 0.25) score *= 0.45;
+  } else {
+    score = Math.max(titleScore, reverseCheck * 0.9);
   }
 
-  const patternType = idx % 4;
-  return { c1, c2, initials, patternType, angle: 120 + (idx % 60) };
+  const art = String(candidate.artworkUrl100 || '').replace(/\/\d+x\d+bb\./i, '/600x600bb.');
+  return { score: Number(score.toFixed(3)), artworkUrl: art };
+}
+
+export function getCoverCacheKey(track = {}) {
+  if (!track) return '';
+  if (track.id !== undefined && track.id !== null && String(track.id).trim()) {
+    return `id:${String(track.id).trim()}`;
+  }
+  const cleaned = cleanTrackTitle(track.title || track.filename || '', track.artist || '');
+  return `txt:${cleaned.title.toLowerCase()}|${cleaned.artist.toLowerCase()}`;
+}
+
+export function getCachedTrackArtwork(track = {}) {
+  if (!track) return '';
+  if (track.artwork) return track.artwork;
+  readStorageCache();
+  const key = getCoverCacheKey(track);
+  if (!key) return '';
+  const hit = memCoverCache.get(key);
+  if (!hit || Date.now() - hit.ts >= ITUNES_TTL_MS) return '';
+  return hit.url || '';
+}
+
+function drainCoverQueue() {
+  if (activeCoverFetches >= 2 || !fetchQueue.length) return;
+  const now = Date.now();
+  if (backoffUntilTs > now) {
+    setTimeout(drainCoverQueue, Math.min(8000, backoffUntilTs - now + 40));
+    return;
+  }
+  const job = fetchQueue.shift();
+  if (!job) return;
+  activeCoverFetches++;
+  job()
+    .catch(() => {})
+    .finally(() => {
+      activeCoverFetches = Math.max(0, activeCoverFetches - 1);
+      drainCoverQueue();
+    });
+}
+
+export async function lookupItunesCover(track = {}) {
+  if (!track || typeof fetch !== 'function') return '';
+  if (track.artwork) return track.artwork;
+  readStorageCache();
+  const cacheKey = getCoverCacheKey(track);
+  if (!cacheKey) return '';
+
+  const cached = memCoverCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < ITUNES_TTL_MS) {
+    return cached.url || '';
+  }
+  if (inflightCovers.has(cacheKey)) {
+    return inflightCovers.get(cacheKey);
+  }
+
+  const cleaned = cleanTrackTitle(track.title || track.filename || '', track.artist || '', track.album || '');
+  const queryText = [cleaned.title, cleaned.artist].filter(Boolean).join(' ').trim();
+  if (!queryText || /^untitled/i.test(queryText)) {
+    memCoverCache.set(cacheKey, { url: '', noMatch: true, ts: Date.now() });
+    writeStorageCache();
+    return '';
+  }
+
+  const p = new Promise(resolve => {
+    fetchQueue.push(async () => {
+      try {
+        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(queryText)}&country=IN&entity=song&limit=6`;
+        const res = await fetch(url);
+        if (res.status === 429 || res.status >= 500) {
+          consecutiveErrors = Math.min(5, consecutiveErrors + 1);
+          backoffUntilTs = Date.now() + (1200 * Math.pow(2, consecutiveErrors - 1));
+          resolve('');
+          return;
+        }
+        if (!res.ok) {
+          memCoverCache.set(cacheKey, { url: '', noMatch: true, ts: Date.now() });
+          writeStorageCache();
+          resolve('');
+          return;
+        }
+        consecutiveErrors = 0;
+        const json = await res.json();
+        const results = Array.isArray(json?.results) ? json.results : [];
+        let best = { score: 0, artworkUrl: '' };
+        for (const cand of results) {
+          const scored = scoreCoverMatch(cleaned.title, cleaned.artist, cand);
+          if (scored.score > best.score) best = scored;
+        }
+        const matchedUrl = best.score >= ITUNES_MIN_SCORE ? best.artworkUrl : '';
+        memCoverCache.set(cacheKey, {
+          url: matchedUrl,
+          noMatch: !matchedUrl,
+          ts: Date.now()
+        });
+        writeStorageCache();
+        resolve(matchedUrl);
+      } catch {
+        consecutiveErrors = Math.min(5, consecutiveErrors + 1);
+        backoffUntilTs = Date.now() + (1000 * Math.pow(2, consecutiveErrors - 1));
+        resolve('');
+      } finally {
+        inflightCovers.delete(cacheKey);
+      }
+    });
+    drainCoverQueue();
+  });
+
+  inflightCovers.set(cacheKey, p);
+  return p;
 }
 
 export function hasTamilScript(text = '') {
