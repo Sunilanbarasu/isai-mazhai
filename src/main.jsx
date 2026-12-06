@@ -329,6 +329,7 @@ import {
 
 
 import './style.css';
+import JamRooms from './JamRooms.jsx';
 
 
 
@@ -448,7 +449,7 @@ const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
 
 
 
-  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
+  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage } })
 
 
 
@@ -689,6 +690,7 @@ function App(){
 
 
   const [session,setSession]=useState(null);
+  const [jamOpen,setJamOpen]=useState(false);
 
 
 
@@ -39082,6 +39084,7 @@ const heading=folder==='global'?'Global Music'
 
 
     <div className="app">
+      {jamOpen&&<JamRooms supabase={supabase} session={session} songs={publicSongs} audio={audio} current={current} playing={playing} onPlaySong={playSong} onClose={()=>setJamOpen(false)}/>}
 
 
 
@@ -39412,6 +39415,7 @@ const heading=folder==='global'?'Global Music'
 
 
           </button>
+          <button type="button" className="im-jam-nav" onClick={()=>setJamOpen(true)}>♫ Jam Rooms</button>
 
 
 
@@ -53012,6 +53016,8 @@ if('serviceWorker' in navigator && import.meta.env.PROD){
 
 
 }
+
+
 
 
 

@@ -1865,3 +1865,10 @@ button,a,input,select{touch-action:manipulation}
   background: rgba(220, 60, 60, .12);
   color: #dc4545;
 }
+
+/* Isai Mazhai Jam Rooms */
+.im-jam-nav{width:100%;margin:8px 0;padding:10px;text-align:left;border:1px solid var(--border,rgba(128,128,128,.2));border-radius:9px;background:var(--surface,rgba(128,128,128,.08));color:inherit;cursor:pointer}
+.jam-overlay{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.65);display:grid;place-items:center;padding:15px}
+.jam-panel{width:min(620px,100%);max-height:88vh;overflow:auto;padding:22px;border-radius:16px;background:var(--panel,#191923);color:var(--text,#fff);border:1px solid var(--border,rgba(128,128,128,.2));box-shadow:0 20px 70px #0008}
+.jam-header,.jam-room-code,.jam-controls,.jam-list>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.jam-header h2{margin:4px 0 18px}.jam-header small,.jam-room-code small{opacity:.65;letter-spacing:.1em}.jam-panel input{display:block;width:100%;box-sizing:border-box;margin:9px 0;padding:11px;border:1px solid var(--border,rgba(128,128,128,.25));border-radius:8px;background:var(--surface,rgba(128,128,128,.08));color:inherit}.jam-panel button{padding:9px 12px;margin:4px;border:1px solid var(--border,rgba(128,128,128,.2));border-radius:8px;background:var(--surface,rgba(128,128,128,.12));color:inherit;cursor:pointer}.jam-panel h3{margin:18px 0 8px}.jam-separator{text-align:center;opacity:.55;margin:18px}.jam-room-code{padding:12px;background:var(--surface,rgba(128,128,128,.1));border-radius:10px}.jam-room-code strong{font-size:24px;letter-spacing:3px}.jam-controls{flex-wrap:wrap;justify-content:flex-start;margin:12px 0}.jam-list{max-height:190px;overflow:auto}.jam-list>div{padding:7px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.14))}.jam-list>div span{overflow:hidden;text-overflow:ellipsis}.jam-message{color:var(--accent,#a995ff);min-height:20px}
