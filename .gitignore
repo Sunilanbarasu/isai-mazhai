@@ -23,3 +23,10 @@ dist
 .env.*
 !.env.example
 backups
+
+node_modules
+dist
+.env
+.env.*
+!.env.example
+backups
