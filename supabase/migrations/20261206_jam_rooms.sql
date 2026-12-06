@@ -30,13 +30,20 @@ create table if not exists public.jam_room_queue (
   created_at timestamptz not null default now()
 );
 
+create or replace function public.is_jam_room_member(p_room_id uuid)
+returns boolean
+language sql stable security definer set search_path=public
+as $$
+  select exists(select 1 from public.jam_room_members m where m.room_id=p_room_id and m.user_id=auth.uid())
+$$;
+
 alter table public.jam_rooms enable row level security;
 alter table public.jam_room_members enable row level security;
 alter table public.jam_room_queue enable row level security;
 
 drop policy if exists "members can view jam rooms" on public.jam_rooms;
 create policy "members can view jam rooms" on public.jam_rooms for select to authenticated
-using (exists(select 1 from public.jam_room_members m where m.room_id=id and m.user_id=auth.uid()));
+using (public.is_jam_room_member(id));
 
 drop policy if exists "host can close jam room" on public.jam_rooms;
 create policy "host can close jam room" on public.jam_rooms for update to authenticated
@@ -44,23 +51,23 @@ using (created_by=auth.uid()) with check (created_by=auth.uid());
 
 drop policy if exists "members can view room members" on public.jam_room_members;
 create policy "members can view room members" on public.jam_room_members for select to authenticated
-using (exists(select 1 from public.jam_room_members m where m.room_id=jam_room_members.room_id and m.user_id=auth.uid()));
+using (public.is_jam_room_member(room_id));
 
 drop policy if exists "members can leave room" on public.jam_room_members;
 create policy "members can leave room" on public.jam_room_members for delete to authenticated
-using (user_id=auth.uid());
+using (user_id=auth.uid() or exists(select 1 from public.jam_rooms r where r.id=room_id and r.created_by=auth.uid()));
 
 drop policy if exists "members can view jam queue" on public.jam_room_queue;
 create policy "members can view jam queue" on public.jam_room_queue for select to authenticated
-using (exists(select 1 from public.jam_room_members m where m.room_id=jam_room_queue.room_id and m.user_id=auth.uid()));
+using (public.is_jam_room_member(room_id));
 
 drop policy if exists "members can add to jam queue" on public.jam_room_queue;
 create policy "members can add to jam queue" on public.jam_room_queue for insert to authenticated
-with check (added_by=auth.uid() and exists(select 1 from public.jam_room_members m where m.room_id=jam_room_queue.room_id and m.user_id=auth.uid()));
+with check (added_by=auth.uid() and public.is_jam_room_member(room_id) and exists(select 1 from public.shared_songs s where s.id=song_id));
 
 drop policy if exists "members can remove from jam queue" on public.jam_room_queue;
 create policy "members can remove from jam queue" on public.jam_room_queue for delete to authenticated
-using (exists(select 1 from public.jam_room_members m where m.room_id=jam_room_queue.room_id and m.user_id=auth.uid()));
+using (public.is_jam_room_member(room_id));
 
 create or replace function public.create_jam_room(p_name text,p_password_hash text)
 returns table(id uuid,room_code text,name text,created_by uuid)
