@@ -132,7 +132,10 @@ export default function JamRooms({supabase, session, songs=[], onPlay, onPause})
     if(!room||room.created_by!==session.user.id)return;
     const {error}=await supabase.from('jam_rooms').update({closed:true}).eq('id',room.id);
     if(error){setNotice(error.message);return;}
-    await leaveRoom();
+    const {error:membersError}=await supabase.from('jam_room_members').delete().eq('room_id',room.id);
+    if(membersError){setNotice('Room closed, but member cleanup failed: '+membersError.message);return;}
+    setRoom(null);setQueue([]);setMembers([]);setCurrentQueueId(null);
+    setNotice('Jam Room closed. All members have been disconnected.');
   }
 
   const isHost=room?.created_by===session?.user?.id;
