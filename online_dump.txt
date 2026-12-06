@@ -1,0 +1,318 @@
+=== PROJECT FILES ===
+src\JamRooms.jsx  (14549 bytes)
+src\main.jsx  (210168 bytes)
+src\main.jsx.backup  (11748 bytes)
+src\main.jsx.backup-20261205-094011  (14373 bytes)
+src\main.jsx.before-phone-removal  (13883 bytes)
+src\main.jsx.google-ui-backup  (12364 bytes)
+src\main.jsx.syntax-backup-20261205-094129  (26026 bytes)
+src\OnlineMusic.jsx  (9263 bytes)
+src\style.css  (86145 bytes)
+src\style.css.backup-20261205-094011  (9823 bytes)
+public\apple-touch-icon.png  (9482 bytes)
+public\ffmpeg\ffmpeg-core.js  (112059 bytes)
+public\ffmpeg\ffmpeg-core.wasm  (32232419 bytes)
+public\icon-192.png  (9423 bytes)
+public\icon-512.png  (22069 bytes)
+public\icon.svg  (517 bytes)
+public\logo.svg  (1026 bytes)
+public\manifest.webmanifest  (460 bytes)
+public\sw.js  (1467 bytes)
+package.json
+vercel.json
+
+=== DEPENDENCIES ===
+@ffmpeg/core, @ffmpeg/ffmpeg, @ffmpeg/util, @supabase/supabase-js, fflate, lucide-react, qrcode.react, react, react-dom
+
+=== API FOLDER (server functions) ===
+no api folder
+
+=== ONLINE MUSIC CODE ===
+
+##### src\main.jsx (53091 lines, 2 hits) #####
+--- lines 39425-39452 ---
+39425: 
+39426: 
+39427:           </button>
+39428:           <button type="button" className="im-jam-nav" onClick={()=>setOnlineMusicOpen(true)}>?? Online Music</button>
+39429:       <button type="button" className="im-jam-nav" onClick={()=>setJamOpen(true)}>â™« Jam Rooms</button>
+39430: 
+39431: 
+39432: 
+39433: 
+39434: 
+39435: 
+39436: 
+39437: 
+39438: 
+39439: 
+39440: 
+39441: 
+39442: 
+39443: 
+39444: 
+39445: 
+39446: 
+39447: 
+39448: 
+39449: 
+39450: 
+39451: 
+39452: 
+--- lines 41760-41787 ---
+41760: 
+41761: 
+41762: 
+41763:                 <div className="im-studio-youtube">
+41764: 
+41765: 
+41766: 
+41767: 
+41768: 
+41769: 
+41770: 
+41771: 
+41772: 
+41773: 
+41774: 
+41775: 
+41776: 
+41777: 
+41778:                   <b>Zip folder downloader</b>
+41779: 
+41780: 
+41781: 
+41782: 
+41783: 
+41784: 
+41785: 
+41786: 
+41787: 
+
+##### src\OnlineMusic.jsx (223 lines, 47 hits) #####
+--- lines 2-223 ---
+2: 
+3: export default function OnlineMusic({open,onClose,supabase}) {
+4:   const [onlineQuery,setOnlineQuery]=useState('');
+5:   const [source,setSource]=useState('youtube');
+6:   const [onlineTracks,setOnlineTracks]=useState([]);
+7:   const [youtubeVideos,setYoutubeVideos]=useState([]);
+8:   const [onlineBusy,setOnlineBusy]=useState(false);
+9:   const [onlineError,setOnlineError]=useState('');
+10:   const [playingOnlineId,setPlayingOnlineId]=useState(null);
+11:   const [youtubeVideo,setYoutubeVideo]=useState(null);
+12:   const onlineAudio=useRef(null);
+13: 
+14:   async function searchAudius(query=onlineQuery){
+15:     const term=query.trim();
+16:     if(!term){setOnlineError('Enter a song, artist or genre to explore.');return;}
+17:     setOnlineBusy(true);
+18:     setOnlineError('');
+19:     setOnlineTracks([]);
+20:     try{
+21:       const bases=['https://discoveryprovider.audius.co/v1','https://api.audius.co/v1'];
+22:       let tracks=null;
+23:       let lastError=null;
+24:       for(const base of bases){
+25:         try{
+26:           const url=`${base}/tracks/search?query=${encodeURIComponent(term)}&limit=24&app_name=isai_mazhai`;
+27:           const response=await fetch(url,{headers:{Accept:'application/json'}});
+28:           if(!response.ok)throw new Error(`Audius returned ${response.status}`);
+29:           const json=await response.json();
+30:           if(!Array.isArray(json.data))throw new Error('Unexpected Audius response');
+31:           tracks=json.data.map(track=>({...track,_audiusBase:base}));
+32:           break;
+33:         }catch(error){lastError=error;}
+34:       }
+35:       if(!tracks)throw lastError||new Error('Audius is unavailable right now.');
+36:       setOnlineTracks(tracks);
+37:       if(!tracks.length)setOnlineError('No tracks found. Try another search.');
+38:     }catch(error){
+39:       setOnlineError(error.message||'Could not connect to Audius. Please try again.');
+40:     }finally{
+41:       setOnlineBusy(false);
+42:     }
+43:   }
+44: 
+45:   async function searchYouTube(query=onlineQuery){
+46:     const term=query.trim();
+47:     if(!term){setOnlineError('Enter a song, artist or movie name.');return;}
+48:     if(!supabase){
+49:       setOnlineError('Supabase is not connected. Please sign in and try again.');
+50:       return;
+51:     }
+52:     setOnlineBusy(true);
+53:     setOnlineError('');
+54:     setYoutubeVideos([]);
+55:     try{
+56:       const {data,error}=await supabase.functions.invoke('youtube-search',{
+57:         body:{query:term,maxResults:20}
+58:       });
+59:       if(error)throw error;
+60:       if(data?.error)throw new Error(data.error);
+61:       if(!Array.isArray(data?.videos))throw new Error('Unexpected YouTube search response.');
+62:       setYoutubeVideos(data.videos);
+63:       if(!data.videos.length)setOnlineError('No YouTube videos found. Try another search.');
+64:     }catch(error){
+65:       setOnlineError(error.message||'YouTube search failed. Please try again.');
+66:     }finally{
+67:       setOnlineBusy(false);
+68:     }
+69:   }
+70: 
+71:   function searchOnline(){
+72:     if(source==='youtube')searchYouTube();
+73:     else searchAudius();
+74:   }
+75: 
+76:   async function playOnline(track){
+77:     if(!track?.id)return;
+78:     const audioElement=onlineAudio.current;
+79:     if(!audioElement)return;
+80:     try{
+81:       if(playingOnlineId===track.id&&!audioElement.paused){
+82:         audioElement.pause();
+83:         setPlayingOnlineId(null);
+84:         return;
+85:       }
+86:       setYoutubeVideo(null);
+87:       const base=track._audiusBase||'https://discoveryprovider.audius.co/v1';
+88:       audioElement.pause();
+89:       audioElement.src=`${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`;
+90:       audioElement.load();
+91:       await audioElement.play();
+92:       setPlayingOnlineId(track.id);
+93:       audioElement.onended=()=>setPlayingOnlineId(null);
+94:       audioElement.onerror=()=>{
+95:         setPlayingOnlineId(null);
+96:         setOnlineError('This track could not be streamed. Try another track.');
+97:       };
+98:     }catch(error){
+99:       setPlayingOnlineId(null);
+100:       setOnlineError('Playback failed. This track may not be streamable in your region.');
+101:     }
+102:   }
+103: 
+104:   function playYouTube(video){
+105:     if(!video?.videoId||!/^[a-zA-Z0-9_-]{11}$/.test(video.videoId))return;
+106:     if(onlineAudio.current){
+107:       onlineAudio.current.pause();
+108:       onlineAudio.current.removeAttribute('src');
+109:       onlineAudio.current.load();
+110:     }
+111:     setPlayingOnlineId(null);
+112:     setYoutubeVideo(current=>current?.videoId===video.videoId?null:video);
+113:   }
+114: 
+115:   return <>
+116:     <audio ref={onlineAudio} className="jam-online-audio" preload="none"/>
+117: 
+118:     {youtubeVideo&&
+119:       <div className={`im-youtube-player ${open?'is-open':'is-mini'}`}>
+120:         <div className="im-youtube-player-heading">
+121:           <span>{youtubeVideo.title||'YouTube playback'}</span>
+122:           <button type="button" onClick={()=>setYoutubeVideo(null)} aria-label="Stop YouTube playback">×</button>
+123:         </div>
+124:         <iframe
+125:           key={youtubeVideo.videoId}
+126:           src={`https://www.youtube.com/embed/${youtubeVideo.videoId}?autoplay=1&playsinline=1&rel=0`}
+127:           title={youtubeVideo.title||'YouTube music player'}
+128:           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+129:           referrerPolicy="strict-origin-when-cross-origin"
+130:           allowFullScreen
+131:         />
+132:         {!open&&<button className="im-youtube-reopen" type="button" onClick={onClose}>Open Online Music</button>}
+133:       </div>
+134:     }
+135: 
+136:     {open&&<div className="im-online-overlay">
+137:       <section className="im-online-page">
+138:         <header className="im-online-header">
+139:           <div>
+140:             <span className="im-online-kicker">ISAI MAZHAI · DISCOVER</span>
+141:             <h2>Online Music</h2>
+142:             <p>Discover Tamil songs and independent music.</p>
+143:           </div>
+144:           <button type="button" onClick={onClose} aria-label="Close Online Music">×</button>
+145:         </header>
+146: 
+147:         <div className="im-online-source-switch">
+148:           <button type="button" className={source==='youtube'?'active':''} onClick={()=>{setSource('youtube');setOnlineError('');setYoutubeVideos([]);}}>
+149:             YouTube Music
+150:           </button>
+151:           <button type="button" className={source==='audius'?'active':''} onClick={()=>{setSource('audius');setOnlineError('');setOnlineTracks([]);}}>
+152:             Audius
+153:           </button>
+154:         </div>
+155: 
+156:         <div className="im-online-searchbar">
+157:           <span>⌕</span>
+158:           <input
+159:             value={onlineQuery}
+160:             onChange={e=>setOnlineQuery(e.target.value)}
+161:             onKeyDown={e=>{if(e.key==='Enter')searchOnline();}}
+162:             placeholder={source==='youtube'?'Search Tamil songs, movies or singers...':'Search song, artist or genre...'}
+163:           />
+164:           <button disabled={onlineBusy} onClick={searchOnline}>
+165:             {onlineBusy?'Searching...':'Search'}
+166:           </button>
+167:         </div>
+168: 
+169:         {onlineError&&<div className="jam-online-error">{onlineError}</div>}
+170: 
+171:         <div className="im-online-results">
+172:           {source==='youtube'&&youtubeVideos.map(video=>
+173:             <div className="jam-online-track" key={video.videoId}>
+174:               {video.thumbnail
+175:                 ?<img src={video.thumbnail} alt="" loading="lazy"/>
+176:                 :<div className="jam-search-art">▶</div>}
+177:               <div className="jam-search-info">
+178:                 <strong>{video.title||'Untitled video'}</strong>
+179:                 <small>{video.channelTitle||'YouTube'} · YouTube</small>
+180:               </div>
+181:               <button title="Play YouTube video" onClick={()=>playYouTube(video)}>
+182:                 {youtubeVideo?.videoId===video.videoId?'Ⅱ':'▶'}
+183:               </button>
+184:             </div>
+185:           )}
+186: 
+187:           {source==='audius'&&onlineTracks.map(track=>{
+188:             const art=track.artwork?.['150x150']||track.artwork?.['480x480'];
+189:             const duration=track.duration
+190:               ?`${Math.floor(track.duration/60)}:${String(track.duration%60).padStart(2,'0')}`
+191:               :'Online track';
+192:             return <div className="jam-online-track" key={track.id}>
+193:               {art?<img src={art} alt="" loading="lazy"/>:<div className="jam-search-art">♫</div>}
+194:               <div className="jam-search-info">
+195:                 <strong>{track.title||'Untitled track'}</strong>
+196:                 <small>{track.user?.name||'Audius artist'} · {duration}</small>
+197:               </div>
+198:               <button title="Play or pause track" onClick={()=>playOnline(track)}>
+199:                 {playingOnlineId===track.id?'Ⅱ':'▶'}
+200:               </button>
+201:             </div>;
+202:           })}
+203: 
+204:           {!onlineBusy&&!onlineError&&
+205:             ((source==='youtube'&&!youtubeVideos.length)||(source==='audius'&&!onlineTracks.length))&&
+206:             <div className="jam-empty">
+207:               <span>♫</span>
+208:               <strong>Find your next favourite</strong>
+209:               <p>{source==='youtube'?'Search Tamil songs, movie songs, albums or singers.':'Try searching lofi, electronic, jazz or an artist.'}</p>
+210:             </div>
+211:           }
+212: 
+213:           {onlineBusy&&<div className="im-online-loading">Searching {source==='youtube'?'YouTube':'Audius'}...</div>}
+214:         </div>
+215: 
+216:         <footer className="im-online-footer">
+217:           {source==='youtube'?'YouTube · Official embedded player':'Powered by Audius · Independent artists'}
+218:           {(playingOnlineId||youtubeVideo)&&<span> · Playing online</span>}
+219:         </footer>
+220:       </section>
+221:     </div>}
+222:   </>;
+223: }
+
+=== ONLINE-RELATED CSS CLASSES ===
+eq-modal, eq-modal-backdrop, eq-modal-title, im-online-footer, im-online-header, im-online-kicker, im-online-loading, im-online-overlay, im-online-page, im-online-results, im-online-searchbar, im-online-source-switch, im-youtube-player, im-youtube-player-heading, im-youtube-reopen

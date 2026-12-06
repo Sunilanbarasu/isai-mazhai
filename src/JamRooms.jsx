@@ -11,6 +11,12 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false);
   const [members,setMembers]=useState([]);
+  const [reactions,setReactions]=useState([]);
+  const [chatOpen,setChatOpen]=useState(false);
+  const [chatMessages,setChatMessages]=useState([]);
+  const [chatInput,setChatInput]=useState('');
+  const [unreadChat,setUnreadChat]=useState(0);
+  const reactionTimersRef=useRef(new Set());
   const channel=useRef(null);
   const ready=useRef(false);
   const isHost=room?.host_id===session?.user?.id;
@@ -61,7 +67,23 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
         setRoom(null);
         setQueue([]);
         setMembers([]);
+        setChatMessages([]);
         setMessage('The host closed this room.');
+      }
+      if(payload.type==='reaction'&&payload.emoji){
+        spawnReactionBurst(payload.emoji,payload.sender||'Listener');
+      }
+      if(payload.type==='chat'&&payload.text){
+        setChatMessages(prev=>[...prev.slice(-49),{
+          id:payload.id||String(Date.now()),
+          sender:payload.sender||'Listener',
+          text:payload.text,
+          ts:payload.ts||new Date().toISOString()
+        }]);
+        setChatOpen(isOpen=>{
+          if(!isOpen)setUnreadChat(c=>c+1);
+          return isOpen;
+        });
       }
     }).subscribe(async status=>{
       if(status==='SUBSCRIBED'){
@@ -87,9 +109,54 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
       active=false;
       ready.current=false;
       channel.current=null;
+      reactionTimersRef.current.forEach(t=>clearTimeout(t));
+      reactionTimersRef.current.clear();
       supabase.removeChannel(ch);
     };
   },[room?.id]);
+
+  function spawnReactionBurst(emoji,sender='You'){
+    const id=`${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    const left=14+Math.round(Math.random()*72);
+    setReactions(prev=>[...prev.slice(-14),{id,emoji,sender,left}]);
+    const timer=setTimeout(()=>{
+      reactionTimersRef.current.delete(timer);
+      setReactions(prev=>prev.filter(r=>r.id!==id));
+    },1800);
+    reactionTimersRef.current.add(timer);
+  }
+
+  async function sendReaction(emoji){
+    spawnReactionBurst(emoji,displayName);
+    if(channel.current&&ready.current){
+      await channel.current.send({
+        type:'broadcast',
+        event:'jam',
+        payload:{type:'reaction',emoji,sender:displayName}
+      }).catch(()=>{});
+    }
+  }
+
+  async function sendChatMessage(e){
+    e.preventDefault();
+    const clean=chatInput.trim();
+    if(!clean)return;
+    const item={
+      id:`${Date.now()}-${Math.random().toString(36).slice(2,6)}`,
+      sender:displayName,
+      text:clean,
+      ts:new Date().toISOString()
+    };
+    setChatMessages(prev=>[...prev.slice(-49),item]);
+    setChatInput('');
+    if(channel.current&&ready.current){
+      await channel.current.send({
+        type:'broadcast',
+        event:'jam',
+        payload:{type:'chat',...item}
+      }).catch(()=>{});
+    }
+  }
 
   async function send(payload){
     if(!channel.current||!ready.current){
@@ -271,7 +338,7 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
               </div>
               <div className="jam-member-list">
                 {members.map((member,i)=><div className="jam-member" key={member.user_id}>
-                  <div className={`jam-avatar jam-avatar-${i%5}`}>{initials(member.name)}</div>
+                  <div className={`jam-avatar im-jam-pulse-ring jam-avatar-${i%5}`}>{initials(member.name)}</div>
                   <div className="jam-member-info">
                     <strong>{member.name||'Listener'}{member.user_id===session?.user?.id?' (You)':''}</strong>
                     <small>{member.is_host?'Room host':'Listening together'}</small>
@@ -281,7 +348,48 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
                 </div>)}
                 {!members.length&&<p className="jam-empty-inline">Connecting your crew...</p>}
               </div>
+              <div className="im-jam-reactions-bar" aria-label="Emoji reactions">
+                {['🔥','❤️','🌧️','🎵','👏'].map(em=>(
+                  <button key={em} type="button" className="im-jam-react-btn" onClick={()=>sendReaction(em)} title={`React with ${em}`}>
+                    {em}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`im-jam-chat-toggle ${chatOpen?'is-active':''}`}
+                  onClick={()=>{setChatOpen(v=>!v);setUnreadChat(0);}}
+                >
+                  Chat {unreadChat>0&&!chatOpen?`(${unreadChat})`:''}
+                </button>
+              </div>
             </section>
+
+            {chatOpen&&(
+              <section className="jam-section im-jam-chat-drawer" aria-label="Room live chat">
+                <div className="jam-section-heading">
+                  <div><span className="jam-section-kicker">LIVE CHAT</span><h3>Room chatter</h3></div>
+                  <button type="button" onClick={()=>setChatOpen(false)} aria-label="Close chat">×</button>
+                </div>
+                <div className="im-jam-chat-list">
+                  {chatMessages.map(m=>(
+                    <div key={m.id} className="im-jam-chat-msg">
+                      <b>{m.sender}</b>
+                      <span>{m.text}</span>
+                    </div>
+                  ))}
+                  {!chatMessages.length&&<p className="jam-empty-inline">Say hi to everyone listening with you!</p>}
+                </div>
+                <form className="im-jam-chat-form" onSubmit={sendChatMessage}>
+                  <input
+                    value={chatInput}
+                    onChange={e=>setChatInput(e.target.value)}
+                    placeholder="Send a message..."
+                    maxLength={240}
+                  />
+                  <button type="submit" disabled={!chatInput.trim()}>Send</button>
+                </form>
+              </section>
+            )}
 
             <section className="jam-section">
               <div className="jam-section-heading">
@@ -338,6 +446,16 @@ export default function JamRooms({supabase,session,songs,audio,current,playing,o
         </div>
       </>}
 
+      {reactions.length>0&&(
+        <div className="im-jam-burst-layer" aria-hidden="true">
+          {reactions.map(r=>(
+            <div key={r.id} className="im-jam-burst-item" style={{left:`${r.left}%`}}>
+              <span>{r.emoji}</span>
+              <small>{r.sender}</small>
+            </div>
+          ))}
+        </div>
+      )}
       {message&&<div className="jam-message" role="status">{message}<button onClick={()=>setMessage('')}>×</button></div>}
       <footer className="jam-footer"><span>♫</span> ISAI MAZHAI <i>•</i> LISTEN TOGETHER, FEEL TOGETHER</footer>
     </section>

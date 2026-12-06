@@ -1,0 +1,1854 @@
+ISAI MAZHAI IMPLEMENTATION CONTEXT
+
+========== MAIN ==========
+
+--- lines 1737-1777 ---
+1737: 
+1738: 
+1739: 
+1740: 
+1741: 
+1742: 
+1743: 
+1744: 
+1745: 
+1746: 
+1747: 
+1748: 
+1749:   const [folders,setFolders]=useState([]);
+1750: 
+1751: 
+1752: 
+1753: 
+1754: 
+1755: 
+1756: 
+1757: 
+1758: 
+1759: 
+1760: 
+1761: 
+1762: 
+1763: 
+1764: 
+1765: 
+1766: 
+1767: 
+1768: 
+1769: 
+1770: 
+1771: 
+1772: 
+1773: 
+1774: 
+1775: 
+1776: 
+1777: 
+
+--- lines 2701-2741 ---
+2701: 
+2702: 
+2703: 
+2704: 
+2705: 
+2706: 
+2707: 
+2708: 
+2709: 
+2710: 
+2711: 
+2712: 
+2713:     if(missing.length)setFolders(items=>[...items,...missing.filter(pf=>!items.some(f=>f.id===pf.id))]);
+2714: 
+2715: 
+2716: 
+2717: 
+2718: 
+2719: 
+2720: 
+2721: 
+2722: 
+2723: 
+2724: 
+2725: 
+2726: 
+2727: 
+2728: 
+2729: 
+2730: 
+2731: 
+2732: 
+2733: 
+2734: 
+2735: 
+2736: 
+2737: 
+2738: 
+2739: 
+2740: 
+2741:   },[folders,publicFolders]);
+
+--- lines 4021-4061 ---
+4021: 
+4022: 
+4023: 
+4024: 
+4025: 
+4026: 
+4027: 
+4028: 
+4029: 
+4030: 
+4031: 
+4032: 
+4033:   const [smartQueue,setSmartQueue]=useState([]);
+4034: 
+4035: 
+4036: 
+4037: 
+4038: 
+4039: 
+4040: 
+4041: 
+4042: 
+4043: 
+4044: 
+4045: 
+4046: 
+4047: 
+4048: 
+4049: 
+4050: 
+4051: 
+4052: 
+4053: 
+4054: 
+4055: 
+4056: 
+4057: 
+4058: 
+4059: 
+4060: 
+4061: 
+
+--- lines 8673-8713 ---
+8673: 
+8674: 
+8675: 
+8676: 
+8677: 
+8678: 
+8679: 
+8680: 
+8681: 
+8682: 
+8683: 
+8684: 
+8685:     else{setSongs([]);setFolders([]);setPlaylists([])}
+8686: 
+8687: 
+8688: 
+8689: 
+8690: 
+8691: 
+8692: 
+8693: 
+8694: 
+8695: 
+8696: 
+8697: 
+8698: 
+8699: 
+8700: 
+8701: 
+8702: 
+8703: 
+8704: 
+8705: 
+8706: 
+8707: 
+8708: 
+8709: 
+8710: 
+8711: 
+8712: 
+8713: 
+
+--- lines 9453-9493 ---
+9453: 
+9454: 
+9455: 
+9456: 
+9457: 
+9458: 
+9459: 
+9460: 
+9461: 
+9462: 
+9463: 
+9464: 
+9465:       setFolders(f.data||[]);
+9466: 
+9467: 
+9468: 
+9469: 
+9470: 
+9471: 
+9472: 
+9473: 
+9474: 
+9475: 
+9476: 
+9477: 
+9478: 
+9479: 
+9480: 
+9481: 
+9482: 
+9483: 
+9484: 
+9485: 
+9486: 
+9487: 
+9488: 
+9489: 
+9490: 
+9491: 
+9492: 
+9493: 
+
+--- lines 11883-11923 ---
+11883: 
+11884: 
+11885: 
+11886: 
+11887: 
+11888: 
+11889: 
+11890: 
+11891: 
+11892: 
+11893: 
+11894: 
+11895:   async function uploadFiles(fileList,destinationFolderId=null){
+11896: 
+11897: 
+11898: 
+11899: 
+11900: 
+11901: 
+11902: 
+11903: 
+11904: 
+11905: 
+11906: 
+11907: 
+11908: 
+11909: 
+11910: 
+11911: 
+11912: 
+11913: 
+11914: 
+11915: 
+11916: 
+11917: 
+11918: 
+11919: 
+11920: 
+11921: 
+11922: 
+11923: 
+
+--- lines 25983-26023 ---
+25983: 
+25984: 
+25985: 
+25986: 
+25987: 
+25988: 
+25989: 
+25990: 
+25991: 
+25992: 
+25993: 
+25994: 
+25995:   async function playSong(song){
+25996: 
+25997: 
+25998: 
+25999: 
+26000: 
+26001: 
+26002: 
+26003: 
+26004: 
+26005: 
+26006: 
+26007: 
+26008: 
+26009: 
+26010: 
+26011: 
+26012: 
+26013: 
+26014: 
+26015: 
+26016: 
+26017: 
+26018: 
+26019: 
+26020: 
+26021: 
+26022: 
+26023: 
+
+--- lines 37687-37727 ---
+37687: 
+37688: 
+37689: 
+37690: 
+37691: 
+37692: 
+37693: 
+37694: 
+37695: 
+37696: 
+37697: 
+37698: 
+37699:     setSmartQueue(pool.slice(1));
+37700: 
+37701: 
+37702: 
+37703: 
+37704: 
+37705: 
+37706: 
+37707: 
+37708: 
+37709: 
+37710: 
+37711: 
+37712: 
+37713: 
+37714: 
+37715: 
+37716: 
+37717: 
+37718: 
+37719: 
+37720: 
+37721: 
+37722: 
+37723: 
+37724: 
+37725: 
+37726: 
+37727: 
+
+--- lines 40327-40367 ---
+40327: 
+40328: 
+40329: 
+40330: 
+40331: 
+40332: 
+40333: 
+40334: 
+40335: 
+40336: 
+40337: 
+40338: 
+40339:   function playStep(direction){
+40340: 
+40341: 
+40342: 
+40343: 
+40344: 
+40345: 
+40346: 
+40347: 
+40348: 
+40349: 
+40350: 
+40351: 
+40352: 
+40353: 
+40354: 
+40355: 
+40356: 
+40357: 
+40358: 
+40359: 
+40360: 
+40361: 
+40362: 
+40363: 
+40364: 
+40365: 
+40366: 
+40367: 
+
+--- lines 40507-40547 ---
+40507: 
+40508: 
+40509: 
+40510: 
+40511: 
+40512: 
+40513: 
+40514: 
+40515: 
+40516: 
+40517: 
+40518: 
+40519:       setSmartQueue(remaining);
+40520: 
+40521: 
+40522: 
+40523: 
+40524: 
+40525: 
+40526: 
+40527: 
+40528: 
+40529: 
+40530: 
+40531: 
+40532: 
+40533: 
+40534: 
+40535: 
+40536: 
+40537: 
+40538: 
+40539: 
+40540: 
+40541: 
+40542: 
+40543: 
+40544: 
+40545: 
+40546: 
+40547: 
+
+--- lines 45637-45677 ---
+45637: 
+45638: 
+45639: 
+45640: 
+45641: 
+45642: 
+45643: 
+45644: 
+45645: 
+45646: 
+45647: 
+45648: 
+45649:     setSmartQueue(items=>items.filter(song=>song.id!==next.song.id));
+45650: 
+45651: 
+45652: 
+45653: 
+45654: 
+45655: 
+45656: 
+45657: 
+45658: 
+45659: 
+45660: 
+45661: 
+45662: 
+45663: 
+45664: 
+45665: 
+45666: 
+45667: 
+45668: 
+45669: 
+45670: 
+45671: 
+45672: 
+45673: 
+45674: 
+45675: 
+45676: 
+45677: 
+
+--- lines 51697-51737 ---
+51697: 
+51698: 
+51699: 
+51700: 
+51701: 
+51702: 
+51703: 
+51704: 
+51705: 
+51706: 
+51707: 
+51708: 
+51709:         setSmartQueue(items=>items.slice(1));
+51710: 
+51711: 
+51712: 
+51713: 
+51714: 
+51715: 
+51716: 
+51717: 
+51718: 
+51719: 
+51720: 
+51721: 
+51722: 
+51723: 
+51724: 
+51725: 
+51726: 
+51727: 
+51728: 
+51729: 
+51730: 
+51731: 
+51732: 
+51733: 
+51734: 
+51735: 
+51736: 
+51737: 
+
+--- lines 57997-58037 ---
+57997: 
+57998: 
+57999: 
+58000: 
+58001: 
+58002: 
+58003: 
+58004: 
+58005: 
+58006: 
+58007: 
+58008: 
+58009:   async function addFolder(){
+58010: 
+58011: 
+58012: 
+58013: 
+58014: 
+58015: 
+58016: 
+58017: 
+58018: 
+58019: 
+58020: 
+58021: 
+58022: 
+58023: 
+58024: 
+58025: 
+58026: 
+58027: 
+58028: 
+58029: 
+58030: 
+58031: 
+58032: 
+58033: 
+58034: 
+58035: 
+58036: 
+58037: 
+
+--- lines 58297-58337 ---
+58297: 
+58298: 
+58299: 
+58300: 
+58301: 
+58302: 
+58303: 
+58304: 
+58305: 
+58306: 
+58307: 
+58308: 
+58309:   async function saveFolder(){
+58310: 
+58311: 
+58312: 
+58313: 
+58314: 
+58315: 
+58316: 
+58317: 
+58318: 
+58319: 
+58320: 
+58321: 
+58322: 
+58323: 
+58324: 
+58325: 
+58326: 
+58327: 
+58328: 
+58329: 
+58330: 
+58331: 
+58332: 
+58333: 
+58334: 
+58335: 
+58336: 
+58337: 
+
+--- lines 61297-61337 ---
+61297: 
+61298: 
+61299: 
+61300: 
+61301: 
+61302: 
+61303: 
+61304: 
+61305: 
+61306: 
+61307: 
+61308: 
+61309:   async function savePlaylistRename(){
+61310: 
+61311: 
+61312: 
+61313: 
+61314: 
+61315: 
+61316: 
+61317: 
+61318: 
+61319: 
+61320: 
+61321: 
+61322: 
+61323: 
+61324: 
+61325: 
+61326: 
+61327: 
+61328: 
+61329: 
+61330: 
+61331: 
+61332: 
+61333: 
+61334: 
+61335: 
+61336: 
+61337: 
+
+--- lines 61597-61637 ---
+61597: 
+61598: 
+61599: 
+61600: 
+61601: 
+61602: 
+61603: 
+61604: 
+61605: 
+61606: 
+61607: 
+61608: 
+61609:     else{setPlaylists(v=>v.map(p=>p.id===dialog.playlist.id?{...p,name}:p));setNotice('Playlist renamed.')}
+61610: 
+61611: 
+61612: 
+61613: 
+61614: 
+61615: 
+61616: 
+61617: 
+61618: 
+61619: 
+61620: 
+61621: 
+61622: 
+61623: 
+61624: 
+61625: 
+61626: 
+61627: 
+61628: 
+61629: 
+61630: 
+61631: 
+61632: 
+61633: 
+61634: 
+61635: 
+61636: 
+61637: 
+
+--- lines 64957-64997 ---
+64957: 
+64958: 
+64959: 
+64960: 
+64961: 
+64962: 
+64963: 
+64964: 
+64965: 
+64966: 
+64967: 
+64968: 
+64969:   async function addFolderToSong(song,folderId){
+64970: 
+64971: 
+64972: 
+64973: 
+64974: 
+64975: 
+64976: 
+64977: 
+64978: 
+64979: 
+64980: 
+64981: 
+64982: 
+64983: 
+64984: 
+64985: 
+64986: 
+64987: 
+64988: 
+64989: 
+64990: 
+64991: 
+64992: 
+64993: 
+64994: 
+64995: 
+64996: 
+64997: 
+
+--- lines 66359-66399 ---
+66359: 
+66360: 
+66361: 
+66362: 
+66363: 
+66364: 
+66365: 
+66366: 
+66367: 
+66368: 
+66369: 
+66370: 
+66371:   async function togglePublicFolderSong(song,targetFolder){
+66372: 
+66373: 
+66374: 
+66375: 
+66376: 
+66377: 
+66378: 
+66379: 
+66380: 
+66381: 
+66382: 
+66383: 
+66384: 
+66385: 
+66386: 
+66387: 
+66388: 
+66389: 
+66390: 
+66391: 
+66392: 
+66393: 
+66394: 
+66395: 
+66396: 
+66397: 
+66398: 
+66399:     if(!session?.user?.id){notifyPublic('Please sign in to manage public folders.');return;}
+
+--- lines 66891-66931 ---
+66891: 
+66892: 
+66893: 
+66894: 
+66895: 
+66896: 
+66897: 
+66898: 
+66899: 
+66900: 
+66901: 
+66902: 
+66903:   async function moveSongToFolder(song,folderId){
+66904: 
+66905: 
+66906: 
+66907: 
+66908: 
+66909: 
+66910: 
+66911: 
+66912: 
+66913: 
+66914: 
+66915: 
+66916: 
+66917: 
+66918: 
+66919: 
+66920: 
+66921: 
+66922: 
+66923: 
+66924: 
+66925: 
+66926: 
+66927:     const target=folderId||null;
+66928: 
+66929: 
+66930: 
+66931: 
+
+--- lines 67285-67325 ---
+67285: 
+67286: 
+67287: 
+67288: 
+67289: 
+67290: 
+67291: 
+67292: 
+67293: 
+67294: 
+67295: 
+67296: 
+67297:   function folderNotice(message){
+67298: 
+67299: 
+67300: 
+67301: 
+67302: 
+67303: 
+67304: 
+67305: 
+67306: 
+67307: 
+67308: 
+67309: 
+67310: 
+67311: 
+67312: 
+67313: 
+67314: 
+67315: 
+67316: 
+67317:     if(typeof setNotice==='function')setNotice(message); else window.alert(message);
+67318: 
+67319: 
+67320: 
+67321: 
+67322: 
+67323: 
+67324: 
+67325: 
+
+--- lines 67365-67405 ---
+67365: 
+67366: 
+67367: 
+67368: 
+67369: 
+67370: 
+67371: 
+67372: 
+67373: 
+67374: 
+67375: 
+67376: 
+67377:   function currentFolderId(){
+67378: 
+67379: 
+67380: 
+67381: 
+67382: 
+67383: 
+67384: 
+67385: 
+67386: 
+67387: 
+67388: 
+67389: 
+67390: 
+67391: 
+67392: 
+67393: 
+67394: 
+67395: 
+67396: 
+67397:     return (typeof folder==='string'&&folder.startsWith('folder:'))?folder.slice(7):'';
+67398: 
+67399: 
+67400: 
+67401: 
+67402: 
+67403: 
+67404: 
+67405: 
+
+--- lines 67645-67685 ---
+67645: 
+67646: 
+67647: 
+67648: 
+67649: 
+67650: 
+67651: 
+67652: 
+67653: 
+67654: 
+67655: 
+67656: 
+67657:   async function addPickedSongsToFolder(){
+67658: 
+67659: 
+67660: 
+67661: 
+67662: 
+67663: 
+67664: 
+67665: 
+67666: 
+67667: 
+67668: 
+67669: 
+67670: 
+67671: 
+67672: 
+67673: 
+67674: 
+67675: 
+67676: 
+67677:     const fid=currentFolderId();
+67678: 
+67679: 
+67680: 
+67681: 
+67682: 
+67683: 
+67684: 
+67685: 
+
+--- lines 67905-67945 ---
+67905: 
+67906: 
+67907: 
+67908: 
+67909: 
+67910: 
+67911: 
+67912: 
+67913: 
+67914: 
+67915: 
+67916: 
+67917:   async function deleteCurrentFolder(){
+67918: 
+67919: 
+67920: 
+67921: 
+67922: 
+67923: 
+67924: 
+67925: 
+67926: 
+67927: 
+67928: 
+67929: 
+67930: 
+67931: 
+67932: 
+67933: 
+67934: 
+67935: 
+67936: 
+67937:     const fid=currentFolderId();
+67938: 
+67939: 
+67940: 
+67941: 
+67942: 
+67943: 
+67944: 
+67945: 
+
+--- lines 68125-68165 ---
+68125: 
+68126: 
+68127: 
+68128: 
+68129: 
+68130: 
+68131: 
+68132: 
+68133: 
+68134: 
+68135: 
+68136: 
+68137:     setFolders(items=>items.filter(x=>x.id!==fid));
+68138: 
+68139: 
+68140: 
+68141: 
+68142: 
+68143: 
+68144: 
+68145: 
+68146: 
+68147: 
+68148: 
+68149: 
+68150: 
+68151: 
+68152: 
+68153: 
+68154: 
+68155: 
+68156: 
+68157:     setFolder('all');
+68158: 
+68159: 
+68160: 
+68161: 
+68162: 
+68163: 
+68164: 
+68165: 
+
+--- lines 68225-68265 ---
+68225: 
+68226: 
+68227: 
+68228: 
+68229: 
+68230: 
+68231: 
+68232: 
+68233: 
+68234: 
+68235: 
+68236: 
+68237:   async function assignSongFolder(song,folderId){
+68238: 
+68239: 
+68240: 
+68241: 
+68242: 
+68243: 
+68244: 
+68245: 
+68246: 
+68247:     const target=folderId||null;
+68248: 
+68249: 
+68250: 
+68251: 
+68252: 
+68253: 
+68254: 
+68255: 
+68256: 
+68257:     const note=m=>{if(typeof setNotice==='function')setNotice(m);else window.alert(m)};
+68258: 
+68259: 
+68260: 
+68261: 
+68262: 
+68263: 
+68264: 
+68265: 
+
+--- lines 68371-68411 ---
+68371:   }
+68372: 
+68373: 
+68374: 
+68375: 
+68376: 
+68377: 
+68378: 
+68379: 
+68380: 
+68381: 
+68382: 
+68383:   function isMyFolder(x){
+68384: 
+68385: 
+68386: 
+68387:     return !x.user_id||x.user_id===session?.user?.id;
+68388: 
+68389: 
+68390: 
+68391:   }
+68392: 
+68393: 
+68394: 
+68395: 
+68396: 
+68397: 
+68398: 
+68399:   async function deleteFolderById(folderId){
+68400: 
+68401:     if(!session?.user?.id){
+68402: 
+68403:       setNotice('Please sign in to delete folders.');
+68404: 
+68405:       return;
+68406: 
+68407:     }
+68408: 
+68409: 
+68410: 
+68411:     const target=folders.find(f=>f.id===folderId);
+
+--- lines 68493-68533 ---
+68493:     if(!deletedRows || deletedRows.length===0){
+68494: 
+68495:       setNotice('Folder was not deleted. Check Supabase DELETE permissions.');
+68496: 
+68497:       return;
+68498: 
+68499:     }
+68500: 
+68501: 
+68502: 
+68503:     setSongs(items=>items.map(song=>song.folder_id===folderId?{...song,folder_id:null}:song));
+68504: 
+68505:     setFolders(items=>items.filter(f=>f.id!==folderId));
+68506: 
+68507:     setPublicFolders(items=>items.filter(f=>f.id!==folderId));
+68508: 
+68509:     setPublicFolderSongs(items=>items.filter(link=>link.folder_id!==folderId));
+68510: 
+68511: 
+68512: 
+68513:     if(folder===`folder:${folderId}`) setFolder('all');
+68514: 
+68515: 
+68516: 
+68517:     setNotice(`Folder "${target.name}" deleted. Your songs are safe in the library.`);
+68518: 
+68519:   }
+68520: 
+68521: 
+68522: 
+68523:   function navigateLibraryFolder(nextFolder){
+68524: 
+68525: 
+68526: 
+68527: 
+68528: 
+68529: 
+68530: 
+68531: 
+68532: 
+68533: 
+
+--- lines 70131-70171 ---
+70131: 
+70132: 
+70133: 
+70134: 
+70135: 
+70136: 
+70137: 
+70138: 
+70139: 
+70140: 
+70141: 
+70142: 
+70143:   async function bulkMoveSelected(folderId){
+70144: 
+70145: 
+70146: 
+70147: 
+70148: 
+70149: 
+70150: 
+70151: 
+70152: 
+70153: 
+70154: 
+70155: 
+70156: 
+70157: 
+70158: 
+70159: 
+70160: 
+70161: 
+70162: 
+70163: 
+70164: 
+70165: 
+70166: 
+70167: 
+70168: 
+70169: 
+70170: 
+70171: 
+
+--- lines 76009-76049 ---
+76009: 
+76010: 
+76011: 
+76012: 
+76013: 
+76014: 
+76015: 
+76016: 
+76017: 
+76018: 
+76019: 
+76020: 
+76021:           onEnded={guestNext}/>
+76022: 
+76023: 
+76024: 
+76025: 
+76026: 
+76027: 
+76028: 
+76029: 
+76030: 
+76031: 
+76032: 
+76033: 
+76034: 
+76035: 
+76036: 
+76037: 
+76038: 
+76039:       </section>
+76040: 
+76041: 
+76042: 
+76043: 
+76044: 
+76045: 
+76046: 
+76047: 
+76048: 
+76049: 
+
+--- lines 78195-78235 ---
+78195: 
+78196: 
+78197: 
+78198: 
+78199: 
+78200: 
+78201: 
+78202: 
+78203:     <div className="app">
+78204: 
+78205:       {jamOpen&&<JamRooms supabase={supabase} session={session} songs={publicSongs} audio={audio} current={current} playing={playing} onPlaySong={playSong} onClose={()=>setJamOpen(false)}/>}
+78206: 
+78207:     <OnlineMusic open={onlineMusicOpen} supabase={supabase} onClose={()=>setOnlineMusicOpen(false)} onPlayTrack={(track)=>playSong(track)} onPauseTrack={()=>{if(audio.current){audio.current.pause();setPlaying(false);}}}/>
+78208: 
+78209: 
+78210: 
+78211: 
+78212: 
+78213: 
+78214: 
+78215: 
+78216: 
+78217: 
+78218: 
+78219: 
+78220: 
+78221: 
+78222: 
+78223: 
+78224: 
+78225: 
+78226: 
+78227: 
+78228: 
+78229: 
+78230: 
+78231: 
+78232: 
+78233: 
+78234: 
+78235: 
+
+--- lines 89723-89763 ---
+89723: 
+89724: 
+89725: 
+89726: 
+89727: 
+89728: 
+89729:                       <div className="song-actions">
+89730: 
+89731: 
+89732: 
+89733: 
+89734: 
+89735:                         <button type="button" onClick={()=>{preloadedRef.current=null;setSmartQueue(items=>[s,...items]);setMenuSong(null)}}>Play next</button>
+89736: 
+89737: 
+89738: 
+89739: 
+89740: 
+89741:                         <button type="button" onClick={()=>{preloadedRef.current=null;setSmartQueue(items=>[...items,s]);setMenuSong(null)}}>Add to queue</button>
+89742: 
+89743: 
+89744: 
+89745: 
+89746: 
+89747:                         <button type="button" onClick={()=>{publishSongToGlobal(s);setMenuSong(null)}}>Publish to Global Music</button>
+89748: 
+89749: 
+89750: 
+89751: 
+89752: 
+89753:                         <button type="button" onClick={()=>openSongEdit(s)}><FileEdit size={15}/> Edit details, notes & lyrics</button>
+89754: 
+89755: 
+89756: 
+89757: 
+89758: 
+89759:                         <button type="button" className="im-sub-toggle" onClick={()=>openAddTo(s,'folder')}>Add to folder</button>
+89760: 
+89761: 
+89762: 
+89763: 
+
+--- lines 91659-91699 ---
+91659: 
+91660: 
+91661: 
+91662: 
+91663: 
+91664: 
+91665: 
+91666: 
+91667: 
+91668: 
+91669: 
+91670: 
+91671:             <button className="im-q-btn" onClick={()=>{setSmartQueue([]);preloadedRef.current=null}}>Clear</button>
+91672: 
+91673: 
+91674: 
+91675: 
+91676: 
+91677: 
+91678: 
+91679: 
+91680: 
+91681: 
+91682: 
+91683: 
+91684: 
+91685: 
+91686: 
+91687: 
+91688: 
+91689: 
+91690: 
+91691: 
+91692: 
+91693: 
+91694: 
+91695: 
+91696: 
+91697: 
+91698: 
+91699: 
+
+--- lines 91899-91939 ---
+91899: 
+91900: 
+91901: 
+91902: 
+91903: 
+91904: 
+91905: 
+91906: 
+91907: 
+91908: 
+91909: 
+91910: 
+91911:               <button className="im-q-title" onClick={()=>{setSmartQueue(items=>items.filter((_,n)=>n!==i));preloadedRef.current=null;playSong(s)}}>{s.title||s.filename}</button>
+91912: 
+91913: 
+91914: 
+91915: 
+91916: 
+91917: 
+91918: 
+91919: 
+91920: 
+91921: 
+91922: 
+91923: 
+91924: 
+91925: 
+91926: 
+91927: 
+91928: 
+91929: 
+91930: 
+91931: 
+91932: 
+91933: 
+91934: 
+91935: 
+91936: 
+91937: 
+91938: 
+91939: 
+
+--- lines 94239-94279 ---
+94239: 
+94240: 
+94241: 
+94242: 
+94243: 
+94244: 
+94245: 
+94246: 
+94247: 
+94248: 
+94249: 
+94250: 
+94251:           <button className={queueOpen?'player-active':''} title="Up next" onClick={()=>setQueueOpen(v=>!v)}>Queue{smartQueue.length?` (${smartQueue.length})`:''}</button>
+94252: 
+94253: 
+94254: 
+94255: 
+94256: 
+94257: 
+94258: 
+94259: 
+94260: 
+94261: 
+94262: 
+94263: 
+94264: 
+94265: 
+94266: 
+94267: 
+94268: 
+94269: 
+94270: 
+94271: 
+94272: 
+94273: 
+94274: 
+94275: 
+94276: 
+94277: 
+94278: 
+94279: 
+
+--- lines 98889-98929 ---
+98889: 
+98890: 
+98891: 
+98892: 
+98893: 
+98894: 
+98895: 
+98896: 
+98897: 
+98898: 
+98899: 
+98900: 
+98901:         onEnded={()=>{if(audioA.current===audio.current)handleSongEnded()}}
+98902: 
+98903: 
+98904: 
+98905: 
+98906: 
+98907: 
+98908: 
+98909: 
+98910: 
+98911: 
+98912: 
+98913: 
+98914: 
+98915: 
+98916: 
+98917: 
+98918: 
+98919: 
+98920: 
+98921: 
+98922: 
+98923: 
+98924: 
+98925: 
+98926: 
+98927: 
+98928: 
+98929: 
+
+--- lines 99849-99889 ---
+99849: 
+99850: 
+99851: 
+99852: 
+99853: 
+99854: 
+99855: 
+99856: 
+99857: 
+99858: 
+99859: 
+99860: 
+99861:         onEnded={()=>{if(audioB.current===audio.current)handleSongEnded()}}
+99862: 
+99863: 
+99864: 
+99865: 
+99866: 
+99867: 
+99868: 
+99869: 
+99870: 
+99871: 
+99872: 
+99873: 
+99874: 
+99875: 
+99876: 
+99877: 
+99878: 
+99879: 
+99880: 
+99881: 
+99882: 
+99883: 
+99884: 
+99885: 
+99886: 
+99887: 
+99888: 
+99889: 
+
+--- lines 103359-103399 ---
+103359: 
+103360: 
+103361: 
+103362: 
+103363: 
+103364: 
+103365: 
+103366: 
+103367: 
+103368: 
+103369: 
+103370: 
+103371:             <div className="modal-buttons"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={savePlaylistRename}><Pencil size={15}/> Rename</button></div>
+103372: 
+103373: 
+103374: 
+103375: 
+103376: 
+103377: 
+103378: 
+103379: 
+103380: 
+103381: 
+103382: 
+103383: 
+103384: 
+103385: 
+103386: 
+103387: 
+103388: 
+103389: 
+103390: 
+103391: 
+103392: 
+103393: 
+103394: 
+103395: 
+103396: 
+103397: 
+103398: 
+103399: 
+
+========== ONLINE ==========
+
+--- lines 7-47 ---
+7:   .replace(/&apos;/g,"'")
+8:   .replace(/&lt;/g,'<')
+9:   .replace(/&gt;/g,'>')
+10:   .replace(/&amp;/g,'&');
+11: 
+12: const isShort=v=>/#shorts?\b/i.test(v.title||'')||(Number(v.durationSeconds)>0&&Number(v.durationSeconds)<75);
+13: 
+14: const PlayIcon=()=>(<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>);
+15: const PauseIcon=()=>(<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>);
+16: const SaveIcon=()=>(<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/></svg>);
+17: const SearchIcon=()=>(<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" fill="none"/><path d="M16 16l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>);
+18: 
+19: export default function OnlineMusic({open,onClose,supabase,onPlayTrack,onPauseTrack}) {
+20:   const [onlineQuery,setOnlineQuery]=useState('');
+21:   const [source,setSource]=useState('youtube');
+22:   const [kind,setKind]=useState('songs');
+23:   const [onlineTracks,setOnlineTracks]=useState([]);
+24:   const [youtubeVideos,setYoutubeVideos]=useState([]);
+25:   const [youtubePlaylists,setYoutubePlaylists]=useState([]);
+26:   const [onlineBusy,setOnlineBusy]=useState(false);
+27:   const [onlineError,setOnlineError]=useState('');
+28:   const [notice,setNotice]=useState('');
+29:   const [playingOnlineId,setPlayingOnlineId]=useState(null);
+30:   const [youtubeVideo,setYoutubeVideo]=useState(null);
+31: const [youtubeDisplayMode,setYoutubeDisplayMode]=useState('audio');
+32:   const [savingId,setSavingId]=useState(null);
+33:   const [savedIds,setSavedIds]=useState([]);
+34:   const onlineAudio=useRef(null);
+35: 
+36:   async function searchAudius(query=onlineQuery){
+37:     const term=query.trim();
+38:     if(!term){setOnlineError('Enter a song, artist or genre to explore.');return;}
+39:     setOnlineBusy(true);
+40:     setOnlineError('');
+41:     setNotice('');
+42:     setOnlineTracks([]);
+43:     try{
+44:       const bases=['https://discoveryprovider.audius.co/v1','https://api.audius.co/v1'];
+45:       let tracks=null;
+46:       let lastError=null;
+47:       for(const base of bases){
+
+--- lines 102-142 ---
+102: 
+103:   function searchOnline(){
+104:     if(source==='youtube'){
+105:       setYoutubeVideos([]);
+106:       setYoutubePlaylists([]);
+107:       searchYouTube(kind);
+108:     }else searchAudius();
+109:   }
+110: 
+111:   function switchKind(next){
+112:     setKind(next);
+113:     setOnlineError('');
+114:     const has=next==='songs'?youtubeVideos.length:youtubePlaylists.length;
+115:     if(onlineQuery.trim()&&!has)searchYouTube(next);
+116:   }
+117: 
+118:   async function playOnline(track){
+119:     if(!track?.id)return;
+120:     try{
+121:       if(playingOnlineId===track.id){
+122:         if(onPauseTrack)onPauseTrack();
+123:         else if(onlineAudio.current)onlineAudio.current.pause();
+124:         setPlayingOnlineId(null);
+125:         return;
+126:       }
+127: 
+128:       setYoutubeVideo(null);
+129:       const base=track._audiusBase||'https://discoveryprovider.audius.co/v1';
+130:       const streamUrl=`${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`;
+131: 
+132:       if(onPlayTrack){
+133:         await onPlayTrack({
+134:           id:`online-audius-${track.id}`,
+135:           title:decode(track.title)||'Untitled track',
+136:           artist:decode(track.user?.name)||'Audius artist',
+137:           filename:`${decode(track.title)||'audius-track'}.mp3`,
+138:           storage_path:streamUrl,
+139:           _isOnline:true,
+140:           _source:'Audius'
+141:         });
+142:       }else{
+
+--- lines 146-186 ---
+146:         audioElement.src=streamUrl;
+147:         audioElement.load();
+148:         await audioElement.play();
+149:       }
+150: 
+151:       setPlayingOnlineId(track.id);
+152:     }catch(error){
+153:       setPlayingOnlineId(null);
+154:       setOnlineError('Playback failed. This track may not be streamable in your region.');
+155:     }
+156:   }
+157: 
+158:   function playYouTube(item){
+159:     const isList=!!item?.playlistId;
+160:     const id=isList?item.playlistId:item?.videoId;
+161:     if(!id)return;
+162:     if(isList?!/^[a-zA-Z0-9_-]{10,64}$/.test(id):!/^[a-zA-Z0-9_-]{11}$/.test(id))return;
+163:     if(onlineAudio.current){
+164:       onlineAudio.current.pause();
+165:       onlineAudio.current.removeAttribute('src');
+166:       onlineAudio.current.load();
+167:     }
+168:     setPlayingOnlineId(null);
+169:     setYoutubeVideo(current=>current?.id===id?null:{id,isList,title:decode(item.title)});
+170:   }
+171: 
+172:   async function saveAudius(track){
+173:     if(!supabase){setOnlineError('Supabase is not connected.');return;}
+174:     setSavingId(track.id);
+175:     setOnlineError('');
+176:     setNotice('');
+177:     try{
+178:       const {data:userData}=await supabase.auth.getUser();
+179:       const uid=userData?.user?.id;
+180:       if(!uid)throw new Error('Please sign in to save songs.');
+181:       const base=track._audiusBase||'https://discoveryprovider.audius.co/v1';
+182:       const res=await fetch(`${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`);
+183:       if(!res.ok)throw new Error('Could not download this track.');
+184:       const blob=await res.blob();
+185:       const title=track.title||'Untitled track';
+186:       const artist=track.user?.name||'Audius artist';
+
+--- lines 195-235 ---
+195:         throw ins.error;
+196:       }
+197:       setSavedIds(ids=>[...ids,track.id]);
+198:       window.dispatchEvent(new Event('im-songs-changed'));
+199:       setNotice('Saved to your library: '+title);
+200:     }catch(error){
+201:       setOnlineError('Save failed: '+(error.message||error));
+202:     }finally{
+203:       setSavingId(null);
+204:     }
+205:   }
+206: 
+207:   const youtubeList=kind==='songs'?youtubeVideos:youtubePlaylists;
+208:   const nothingYet=source==='youtube'?!youtubeList.length:!onlineTracks.length;
+209: 
+210:   return <>
+211:     <audio ref={onlineAudio} className="jam-online-audio" preload="none"/>
+212: 
+213:     {youtubeVideo&&
+214:       <div className={`im-youtube-player ${youtubeDisplayMode === 'audio' ? 'is-audio' : 'is-video'} ${open?'is-open':'is-mini'}`}>
+215:         <div className="im-youtube-player-heading">
+216: <div className="im-youtube-mode-toggle">
+217: <button type="button" onClick={()=>setYoutubeDisplayMode('audio')} aria-pressed={youtubeDisplayMode==='audio'}>Audio</button>
+218: <button type="button" onClick={()=>setYoutubeDisplayMode('video')} aria-pressed={youtubeDisplayMode==='video'}>Video</button>
+219: </div>
+220:           <span>{youtubeVideo.title||'YouTube playback'}</span>
+221:           <button type="button" onClick={()=>setYoutubeVideo(null)} aria-label="Stop YouTube playback">&times;</button>
+222:         </div>
+223:         <iframe
+224:           key={youtubeVideo.id}
+225:           src={youtubeVideo.isList
+226:             ?`https://www.youtube.com/embed/videoseries?list=${youtubeVideo.id}&autoplay=1&playsinline=1&rel=0`
+227:             :`https://www.youtube.com/embed/${youtubeVideo.id}?autoplay=1&playsinline=1&rel=0`}
+228:           title={youtubeVideo.title||'YouTube music player'}
+229:           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+230:           referrerPolicy="strict-origin-when-cross-origin"
+231:           allowFullScreen
+232:         />
+233:         {!open&&<button className="im-youtube-reopen" type="button" onClick={onClose}>Open Online Music</button>}
+234:       </div>
+235:     }
+
+--- lines 266-306 ---
+266:             onChange={e=>setOnlineQuery(e.target.value)}
+267:             onKeyDown={e=>{if(e.key==='Enter')searchOnline();}}
+268:             placeholder={source==='youtube'?(kind==='songs'?'Search Tamil songs, movies or singers...':'Search playlists, jukeboxes or singers...'):'Search song, artist or genre...'}
+269:           />
+270:           <button disabled={onlineBusy} onClick={searchOnline}>
+271:             {onlineBusy?'Searching...':'Search'}
+272:           </button>
+273:         </div>
+274: 
+275:         {onlineError&&<div className="jam-online-error">{onlineError}</div>}
+276:         {notice&&<div className="im-online-notice">{notice}</div>}
+277: 
+278:         <div className="im-online-results">
+279:           {source==='youtube'&&kind==='songs'&&youtubeVideos.map(video=>
+280:             <div className={'jam-online-track'+(youtubeVideo?.id===video.videoId?' is-playing':'')} key={video.videoId}>
+281:               {video.thumbnail
+282:                 ?<img src={video.thumbnail} alt="" loading="lazy"/>
+283:                 :<div className="jam-search-art"><PlayIcon/></div>}
+284:               <div className="jam-search-info">
+285:                 <strong>{decode(video.title)||'Untitled video'}</strong>
+286:                 <small>{decode(video.channelTitle)||'YouTube'} &middot; Song</small>
+287:               </div>
+288:               <div className="im-online-actions">
+289:                 <button title="Play" onClick={()=>playYouTube(video)}>
+290:                   {youtubeVideo?.id===video.videoId?<PauseIcon/>:<PlayIcon/>}
+291:                 </button>
+292:               </div>
+293:             </div>
+294:           )}
+295: 
+296:           {source==='youtube'&&kind==='playlists'&&youtubePlaylists.map(list=>
+297:             <div className={'jam-online-track'+(youtubeVideo?.id===list.playlistId?' is-playing':'')} key={list.playlistId}>
+298:               {list.thumbnail
+299:                 ?<img src={list.thumbnail} alt="" loading="lazy"/>
+300:                 :<div className="jam-search-art"><PlayIcon/></div>}
+301:               <div className="jam-search-info">
+302:                 <strong>{decode(list.title)||'Untitled playlist'}</strong>
+303:                 <small>{decode(list.channelTitle)||'YouTube'} &middot; Playlist</small>
+304:               </div>
+305:               <div className="im-online-actions">
+306:                 <button title="Play playlist" onClick={()=>playYouTube(list)}>
+
+--- lines 314-354 ---
+314:             const art=track.artwork?.['150x150']||track.artwork?.['480x480'];
+315:             const duration=track.duration
+316:               ?`${Math.floor(track.duration/60)}:${String(track.duration%60).padStart(2,'0')}`
+317:               :'Online track';
+318:             const canSave=!!(track.is_downloadable||track.download?.is_downloadable);
+319:             const saved=savedIds.includes(track.id);
+320:             return <div className={'jam-online-track'+(playingOnlineId===track.id?' is-playing':'')} key={track.id}>
+321:               {art?<img src={art} alt="" loading="lazy"/>:<div className="jam-search-art"><PlayIcon/></div>}
+322:               <div className="jam-search-info">
+323:                 <strong>{decode(track.title)||'Untitled track'}</strong>
+324:                 <small>{decode(track.user?.name)||'Audius artist'} &middot; {duration}</small>
+325:               </div>
+326:               <div className="im-online-actions">
+327:                 <button className="im-online-save" disabled={!canSave||saved||savingId===track.id}
+328:                   title={canSave?'Save to my library':'The artist has not allowed downloads'}
+329:                   onClick={()=>saveAudius(track)}>
+330:                   {saved?'Saved':savingId===track.id?'Saving...':canSave?<><SaveIcon/> Save</>:'Stream only'}
+331:                 </button>
+332:                 <button title="Play or pause track" onClick={()=>playOnline(track)}>
+333:                   {playingOnlineId===track.id?<PauseIcon/>:<PlayIcon/>}
+334:                 </button>
+335:               </div>
+336:             </div>;
+337:           })}
+338: 
+339:           {!onlineBusy&&!onlineError&&nothingYet&&
+340:             <div className="jam-empty">
+341:               <strong>Find your next favourite</strong>
+342:               <p>{source==='youtube'
+343:                 ?(kind==='songs'?'Search Tamil songs, movie songs, albums or singers.':'Search jukeboxes, hit playlists or singers.')
+344:                 :'Try searching lofi, electronic, jazz or an artist.'}</p>
+345:             </div>
+346:           }
+347: 
+348:           {onlineBusy&&<div className="im-online-loading">Searching {source==='youtube'?'YouTube':'Audius'}...</div>}
+349:         </div>
+350: 
+351:         <footer className="im-online-footer">
+352:           {source==='youtube'?'YouTube \u00b7 Official embedded player \u00b7 Shorts hidden':'Powered by Audius \u00b7 Independent artists \u00b7 Save works only when the artist allows downloads'}
+353:           {(playingOnlineId||youtubeVideo)&&<span> &middot; Playing online</span>}
+354:         </footer>

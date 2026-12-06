@@ -7,11 +7,13 @@ import {
   Cloud, CloudUpload, Heart, LogOut, Music2, Pause, Play, Plus,
   Search, SkipBack, SkipForward, Trash2, Upload, X, Pencil,
   RotateCcw, MoreHorizontal, ListMusic, Clock, ArrowUpDown,
-  FileEdit, Trash, Shuffle, Repeat, Repeat1, ChevronUp, ChevronDown,
+  FileEdit, Trash, Shuffle, Repeat, Repeat1, ChevronUp, ChevronDown, ChevronRight,
   Volume2, VolumeX, Download, Home, Compass, User, LayoutGrid, List,
   Maximize2, Keyboard, PanelLeftClose, PanelLeftOpen, GripVertical,
-  CheckCircle2, AlertCircle, Info, Sparkles
+  CheckCircle2, AlertCircle, Info, Sparkles, SlidersHorizontal, BarChart3,
+  FolderOpen, Radio
 } from 'lucide-react';
+import './design-tokens.css';
 import './style.css';
 import JamRooms from './JamRooms.jsx';
 import OnlineMusic from './OnlineMusic.jsx';
@@ -23,6 +25,12 @@ import {
 import NowPlayingOverlay from './NowPlayingOverlay.jsx';
 import HomeDashboard from './HomeDashboard.jsx';
 import GlobalSearch from './GlobalSearch.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
+import { SongRow, VirtualSongList } from './components/SongRow.jsx';
+import WrappedStats from './components/WrappedStats.jsx';
+import {
+  cleanTrackTitle, extractId3FromFile, cacheLocalTrackArtwork, loadLocalArtworkUrlMap
+} from './utils/metadata.js';
 
 const env = import.meta.env;
 const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -133,6 +141,18 @@ function getSourceBadgeLabel(item) {
   if (source === 'global') return 'Global';
   return 'Library';
 }
+
+const EQ_BAND_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_BAND_LABELS = ['32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+const EQ_PRESETS = {
+  Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  'Bass Boost': [8, 7, 5, 2, 0, 0, 0, 1, 2, 2],
+  'Vocal Clear': [-3, -2, 0, 2, 4, 5, 4, 2, 1, 0],
+  Melody: [2, 3, 2, 0, 1, 2, 3, 4, 3, 2],
+  'Late Night': [4, 3, 1, -1, 0, 1, 0, -2, -3, -4],
+  'Tamil Beats': [7, 6, 4, 1, -1, 1, 3, 4, 5, 4],
+  Electronic: [6, 5, 2, 0, -2, 1, 2, 4, 5, 6]
+};
 
 function App(){
 
@@ -298,6 +318,26 @@ function App(){
 
   const [contextMenu,setContextMenu]=useState(null);
 
+  const [commandOpen,setCommandOpen]=useState(false);
+
+  const [avatarMenuOpen,setAvatarMenuOpen]=useState(false);
+
+  const [foldersOpen,setFoldersOpen]=useState(true);
+
+  const [playlistsOpen,setPlaylistsOpen]=useState(true);
+
+  const [editingSongId,setEditingSongId]=useState(null);
+
+  const [localArtMap,setLocalArtMap]=useState({});
+
+  const [dragFileActive,setDragFileActive]=useState(false);
+
+  const dragDepthRef=useRef(0);
+
+  const [uploadQueue,setUploadQueue]=useState([]);
+
+  const [dupPrompt,setDupPrompt]=useState(null);
+
   const [audiusTrending,setAudiusTrending]=useState([]);
 
   const [audiusLoading,setAudiusLoading]=useState(false);
@@ -445,15 +485,19 @@ function App(){
 
   const [settingsOpen,setSettingsOpen]=useState(false);
 
-  const [eqBass,setEqBass]=useState(0);
+  const [eqBands,setEqBands]=useState(()=>Array(10).fill(0));
 
-  const [eqMid,setEqMid]=useState(0);
+  const [eqPresetName,setEqPresetName]=useState('Flat');
 
-  const [eqTreble,setEqTreble]=useState(0);
+  const [bufferedPercent,setBufferedPercent]=useState(0);
+
+  const [miniSeekHover,setMiniSeekHover]=useState(null);
 
   const audioContextRef=useRef(null);
 
   const eqNodesRef=useRef(null);
+
+  const analyserNodeRef=useRef(null);
 
   const [abA,setAbA]=useState(null);
 
@@ -599,9 +643,13 @@ function App(){
 
   useEffect(()=>{
     const root=document.documentElement;
-    const preset=ACCENT_PRESETS[prefs.accent]||ACCENT_PRESETS.blue;
+    const preset=ACCENT_PRESETS[prefs.accent]||ACCENT_PRESETS.indigo;
     root.setAttribute('data-theme',prefs.theme||'dark');
     root.setAttribute('data-player-layout',prefs.playerLayout||'standard');
+    root.style.setProperty('--accent',preset.primary);
+    root.style.setProperty('--accent-2',preset.secondary);
+    root.style.setProperty('--accent-gradient',`linear-gradient(135deg, ${preset.primary}, ${preset.secondary})`);
+    root.style.setProperty('--accent-glow',preset.glow);
     root.style.setProperty('--im-accent',preset.primary);
     root.style.setProperty('--im-accent-2',preset.secondary);
     root.style.setProperty('--im-accent-glow',preset.glow);
@@ -621,15 +669,18 @@ function App(){
   },[session,activePage]);
 
   useEffect(()=>{
-    if(!contextMenu)return;
-    const handleOutside=()=>setContextMenu(null);
+    if(!contextMenu && !avatarMenuOpen)return;
+    const handleOutside=()=>{
+      setContextMenu(null);
+      setAvatarMenuOpen(false);
+    };
     window.addEventListener('click',handleOutside);
     window.addEventListener('scroll',handleOutside,true);
     return ()=>{
       window.removeEventListener('click',handleOutside);
       window.removeEventListener('scroll',handleOutside,true);
     };
-  },[contextMenu]);
+  },[contextMenu,avatarMenuOpen]);
 
   useEffect(()=>{
     const onKeyDown=e=>{
@@ -639,6 +690,8 @@ function App(){
       const isEditable=target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable);
 
       if(e.key==='Escape'){
+        if(act.commandOpen){setCommandOpen(false);return;}
+        if(act.avatarMenuOpen){setAvatarMenuOpen(false);return;}
         if(act.contextMenu){setContextMenu(null);return;}
         if(act.dialog){setDialog(null);return;}
         if(act.settingsOpen){setSettingsOpen(false);return;}
@@ -649,17 +702,42 @@ function App(){
         return;
       }
 
-      if(isEditable)return;
-
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
         e.preventDefault();
-        act.navigatePage('search');
-        setTimeout(()=>document.querySelector('.im-global-searchbar input')?.focus(),60);
+        setCommandOpen(v=>!v);
         return;
       }
+
+      if(isEditable)return;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='q'){
         e.preventDefault();
         setQueueOpen(v=>!v);
+        return;
+      }
+      if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        e.preventDefault();
+        setCommandOpen(true);
+        return;
+      }
+      if(e.key.toLowerCase()==='q'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        e.preventDefault();
+        setQueueOpen(v=>!v);
+        return;
+      }
+      if(e.key.toLowerCase()==='l'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        if(act.current&&getTrackSource(act.current)==='personal'&&act.toggleFav){
+          e.preventDefault();
+          act.toggleFav(act.current);
+        }
+        return;
+      }
+      if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        if(!act.commandOpen&&!act.dialog&&!act.onlineMusicOpen&&!act.jamOpen&&!act.contextMenu){
+          e.preventDefault();
+          const delta=e.key==='ArrowUp'?0.05:-0.05;
+          setMuted(false);
+          setVolume(v=>Math.max(0,Math.min(1,Number((v+delta).toFixed(2)))));
+        }
         return;
       }
       if((e.ctrlKey||e.metaKey)&&e.key==='ArrowRight'){
@@ -790,6 +868,28 @@ function App(){
 
   },[session]);
 
+  useEffect(()=>{
+    let cancelled=false;
+    const createdUrls=[];
+    const ids=songs.map(s=>s.id).filter(Boolean);
+    if(!ids.length){
+      setLocalArtMap({});
+      return;
+    }
+    loadLocalArtworkUrlMap(ids).then(map=>{
+      if(cancelled){
+        Object.values(map).forEach(u=>{try{URL.revokeObjectURL(u)}catch{}});
+        return;
+      }
+      Object.values(map).forEach(u=>createdUrls.push(u));
+      setLocalArtMap(map);
+    });
+    return ()=>{
+      cancelled=true;
+      createdUrls.forEach(u=>{try{URL.revokeObjectURL(u)}catch{}});
+    };
+  },[songs.length]);
+
   async function loadLibrary(){
 
     setBusy(true);
@@ -885,6 +985,16 @@ function App(){
     await supabase.auth.signOut();
   }
 
+  function askDuplicateDecision(filename){
+    return new Promise(resolve=>{
+      setDupPrompt({filename,resolve});
+    });
+  }
+
+  function updateUploadEntry(key,patch){
+    setUploadQueue(items=>items.map(it=>it.key===key?{...it,...patch}:it));
+  }
+
   async function uploadFiles(fileList,destinationFolderId=null){
 
     if(!session)return;
@@ -899,6 +1009,14 @@ function App(){
 
     }
 
+    const batchId=Date.now().toString(36);
+    setUploadQueue(files.map((f,idx)=>({
+      key:`${batchId}-${idx}`,
+      name:f.name,
+      progress:8,
+      status:'hashing',
+      error:''
+    })));
     setBusy(true);
 
     let ok=0,duplicates=0,failed=0;
@@ -950,6 +1068,7 @@ function App(){
           const i=hashIndex++;
 
           if(i>=files.length)return;
+          const qKey=`${batchId}-${i}`;
 
           try{
 
@@ -967,9 +1086,12 @@ function App(){
 
               .join('');
 
+            updateUploadEntry(qKey,{progress:28,status:'queued'});
+
           }catch(e){
 
             console.warn('Hash failed:',files[i].name,e);
+            updateUploadEntry(qKey,{progress:25,status:'queued'});
 
           }
 
@@ -985,7 +1107,7 @@ function App(){
 
       console.log("[Import] SHA-256 hashing:", ((performance.now()-hashStartedAt)/1000).toFixed(2), "seconds");
 
-      // Detect duplicates before starting uploads.
+      // Detect duplicates before starting uploads using non-blocking Keep/Skip prompt.
 
       const batchHashes=new Set();
 
@@ -993,7 +1115,12 @@ function App(){
 
       const candidates=[];
 
-      files.forEach((file,i)=>{
+      let skipAllDups=false;
+
+      for(let i=0;i<files.length;i++){
+
+        const file=files[i];
+        const qKey=`${batchId}-${i}`;
 
         const hash=hashes[i];
 
@@ -1013,17 +1140,18 @@ function App(){
 
         if(duplicate){
 
-          const saveBoth=window.confirm(
+          let decision=skipAllDups?'skip':await askDuplicateDecision(file.name);
+          if(decision==='skip-all'){
+            skipAllDups=true;
+            decision='skip';
+          }
 
-            `"${file.name}" may already exist in your library.\n\nOK = Save both copies\nCancel = Keep existing copy only`
-
-          );
-
-          if(!saveBoth){
+          if(decision!=='keep'){
 
             duplicates++;
+            updateUploadEntry(qKey,{progress:100,status:'skipped'});
 
-            return;
+            continue;
 
           }
 
@@ -1033,9 +1161,9 @@ function App(){
 
         batchNames.add(nameKey);
 
-        candidates.push({file,hash,legacyFingerprint});
+        candidates.push({file,hash,legacyFingerprint,qKey});
 
-      });
+      }
 
       // Upload and insert songs concurrently.
 
@@ -1053,7 +1181,7 @@ function App(){
 
           if(i>=candidates.length)return;
 
-          const {file,hash,legacyFingerprint}=candidates[i];
+          const {file,hash,legacyFingerprint,qKey}=candidates[i];
 
           const id=crypto.randomUUID();
 
@@ -1064,6 +1192,8 @@ function App(){
           let cloudinaryUpload=false;
 
           try{
+
+            updateUploadEntry(qKey,{progress:48,status:'uploading'});
 
             const storageStartedAt = performance.now();
 
@@ -1118,8 +1248,17 @@ function App(){
               console.error("[Import] STORAGE ERROR:", file.name, up.error);
 
               failed++;
+              updateUploadEntry(qKey,{progress:100,status:'error',error:up.error.message||'Storage upload failed'});
 
             }else{
+
+              updateUploadEntry(qKey,{progress:82,status:'saving'});
+
+              const id3=await extractId3FromFile(file).catch(()=>({}));
+              const cleanedMeta=cleanTrackTitle(file.name,id3.artist||'',id3.album||'');
+              if(id3.artworkDataUrl){
+                await cacheLocalTrackArtwork(id,id3.artworkDataUrl);
+              }
 
               const row={
 
@@ -1127,11 +1266,11 @@ function App(){
 
                 user_id:session.user.id,
 
-                title:titleOf(file.name),
+                title:id3.title||cleanedMeta.title||titleOf(file.name),
 
-                artist:null,
+                artist:id3.artist||cleanedMeta.artist||null,
 
-                album:null,
+                album:id3.album||cleanedMeta.album||null,
 
                 filename:file.name,
 
@@ -1166,10 +1305,12 @@ function App(){
                 }
 
                 failed++;
+                updateUploadEntry(qKey,{progress:100,status:'error',error:ins.error.message||'Database insert failed'});
 
               }else{
 
                 ok++;
+                updateUploadEntry(qKey,{progress:100,status:'done'});
 
               }
 
@@ -1180,6 +1321,7 @@ function App(){
             console.error('Song upload failed:',file.name,error);
 
             failed++;
+            updateUploadEntry(qKey,{progress:100,status:'error',error:error?.message||'Upload failed'});
 
           }
 
@@ -1884,7 +2026,10 @@ async function publishSongToGlobal(song){
 
   async function playSong(rawSong){
     if(!rawSong)return;
-    const song=normalizeQueueItem(rawSong);
+    const enriched=(!rawSong.artwork && localArtMap[rawSong.id])
+      ? {...rawSong,artwork:localArtMap[rawSong.id]}
+      : rawSong;
+    const song=normalizeQueueItem(enriched);
 
     if(currentRef.current?.id===song.id && getTrackSource(song)!=='youtube'){
       const activeAudio=audio.current;
@@ -2613,6 +2758,13 @@ async function publishSongToGlobal(song){
     const time=player.currentTime;
     setCurrentTime(time);
 
+    if(player.duration>0 && player.buffered?.length){
+      try{
+        const end=player.buffered.end(player.buffered.length-1);
+        setBufferedPercent(Math.min(100,Math.max(0,(end/player.duration)*100)));
+      }catch{}
+    }
+
     if(abA!==null && abB!==null && abB>abA && time>=abB){
       player.currentTime=abA;
       return;
@@ -2685,11 +2837,64 @@ async function publishSongToGlobal(song){
 
   useEffect(()=>{
     const nodes=eqNodesRef.current;
-    if(!nodes)return;
-    nodes.bass.gain.value=eqEnabled?eqBass:0;
-    nodes.mid.gain.value=eqEnabled?eqMid:0;
-    nodes.treble.gain.value=eqEnabled?eqTreble:0;
-  },[eqEnabled,eqBass,eqMid,eqTreble]);
+    if(!nodes?.filters)return;
+    nodes.filters.forEach((filter,idx)=>{
+      filter.gain.value=eqEnabled?(Number(eqBands[idx])||0):0;
+    });
+  },[eqEnabled,eqBands]);
+
+  useEffect(()=>{
+    if(typeof navigator==='undefined'||!('mediaSession' in navigator))return;
+    const ms=navigator.mediaSession;
+    try{
+      if(!current){
+        ms.metadata=null;
+        ms.playbackState='none';
+        return;
+      }
+      const cleaned=cleanTrackTitle(current.title||current.filename,current.artist||'',current.album||'');
+      if(typeof window.MediaMetadata==='function'){
+        ms.metadata=new window.MediaMetadata({
+          title:cleaned.title,
+          artist:cleaned.artist||'Isai Mazhai',
+          album:cleaned.album||'Isai Mazhai Cloud',
+          artwork:current.artwork?[{src:current.artwork}]:[]
+        });
+      }
+      ms.playbackState=playing?'playing':'paused';
+      if(typeof ms.setPositionState==='function'&&Number.isFinite(duration)&&duration>0){
+        ms.setPositionState({
+          duration,
+          playbackRate:speed||1,
+          position:Math.min(duration,Math.max(0,currentTime||0))
+        });
+      }
+    }catch{}
+  },[current?.id,current?.title,current?.artist,current?.artwork,playing,duration,currentTime,speed]);
+
+  useEffect(()=>{
+    if(typeof navigator==='undefined'||!('mediaSession' in navigator))return;
+    const ms=navigator.mediaSession;
+    const handlers=[
+      ['play',()=>shortcutActionsRef.current.togglePlayPause?.()],
+      ['pause',()=>shortcutActionsRef.current.togglePlayPause?.()],
+      ['previoustrack',()=>shortcutActionsRef.current.playStep?.(-1)],
+      ['nexttrack',()=>shortcutActionsRef.current.playStep?.(1)],
+      ['seekto',details=>{
+        if(typeof details?.seekTime==='number'){
+          shortcutActionsRef.current.seekUnified?.(details.seekTime);
+        }
+      }]
+    ];
+    handlers.forEach(([action,handler])=>{
+      try{ms.setActionHandler(action,handler);}catch{}
+    });
+    return ()=>{
+      handlers.forEach(([action])=>{
+        try{ms.setActionHandler(action,null);}catch{}
+      });
+    };
+  },[]);
 
   function setupEqualizer(){
     if(!audioA.current || !audioB.current || eqNodesRef.current)return;
@@ -2699,23 +2904,31 @@ async function publishSongToGlobal(song){
       const context=new AudioContextClass();
       const sourceA=context.createMediaElementSource(audioA.current);
       const sourceB=context.createMediaElementSource(audioB.current);
-      const bass=context.createBiquadFilter();
-      bass.type='lowshelf';
-      bass.frequency.value=100;
-      const mid=context.createBiquadFilter();
-      mid.type='peaking';
-      mid.frequency.value=1000;
-      mid.Q.value=1;
-      const treble=context.createBiquadFilter();
-      treble.type='highshelf';
-      treble.frequency.value=8000;
-      sourceA.connect(bass);
-      sourceB.connect(bass);
-      bass.connect(mid);
-      mid.connect(treble);
-      treble.connect(context.destination);
+
+      const filters=EQ_BAND_FREQS.map((freq,idx)=>{
+        const filter=context.createBiquadFilter();
+        filter.type=idx===0?'lowshelf':(idx===EQ_BAND_FREQS.length-1?'highshelf':'peaking');
+        filter.frequency.value=freq;
+        if(filter.type==='peaking')filter.Q.value=1.2;
+        filter.gain.value=eqEnabled?(Number(eqBands[idx])||0):0;
+        return filter;
+      });
+
+      const analyser=context.createAnalyser();
+      analyser.fftSize=64;
+      analyser.smoothingTimeConstant=0.82;
+      analyserNodeRef.current=analyser;
+
+      sourceA.connect(filters[0]);
+      sourceB.connect(filters[0]);
+      for(let i=0;i<filters.length-1;i++){
+        filters[i].connect(filters[i+1]);
+      }
+      filters[filters.length-1].connect(analyser);
+      analyser.connect(context.destination);
+
       audioContextRef.current=context;
-      eqNodesRef.current={bass,mid,treble};
+      eqNodesRef.current={filters,analyser};
       context.resume().catch(()=>{});
     }catch(error){
       setNotice('Equalizer unavailable: '+error.message);
@@ -3444,13 +3657,48 @@ async function publishSongToGlobal(song){
 
   }
 
+  async function bulkRestoreIds(ids){
+    if(!ids.length)return;
+    const {error}=await supabase.from('songs').update({deleted_at:null}).in('id',ids);
+    if(error){setNotice(error.message);return}
+    setSongs(current=>current.map(song=>ids.includes(song.id)?{...song,deleted_at:null}:song));
+    setNotice(`${ids.length} song(s) restored.`);
+  }
+
+  async function bulkFavoriteSelected(){
+    const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id&&!song._isPublic));
+    if(!ids.length)return;
+    const targets=songs.filter(s=>ids.includes(s.id));
+    const nextFav=!targets.every(s=>s.favorite);
+    const {error}=await supabase.from('songs').update({favorite:nextFav}).in('id',ids);
+    if(error){setNotice(error.message);return}
+    setSongs(current=>current.map(song=>ids.includes(song.id)?{...song,favorite:nextFav}:song));
+    setSelectedSongIds([]);
+    setSelectionMode(false);
+    setNotice(`${ids.length} song(s) ${nextFav?'added to Favourites':'removed from Favourites'}.`);
+  }
+
+  async function saveInlineSongMetadata(song,fields){
+    if(!song||song._isPublic)return;
+    const nextTitle=String(fields.title||'').trim()||(song.title||song.filename);
+    const nextArtist=String(fields.artist||'').trim()||null;
+    const nextAlbum=String(fields.album||'').trim()||null;
+    const {error}=await supabase.from('songs').update({
+      title:nextTitle,
+      artist:nextArtist,
+      album:nextAlbum
+    }).eq('id',song.id);
+    if(error){setNotice(error.message);return;}
+    setSongs(list=>list.map(x=>x.id===song.id?{...x,title:nextTitle,artist:nextArtist,album:nextAlbum}:x));
+    setEditingSongId(null);
+    setNotice(`Updated "${nextTitle}".`);
+  }
+
   async function bulkDeleteSelected(){
 
     const ids=selectedSongIds.filter(id=>visible.some(song=>song.id===id));
 
     if(!ids.length)return;
-
-    if(!window.confirm(`Move ${ids.length} selected song(s) to Recently Deleted?`))return;
 
     const stamp=new Date().toISOString();
 
@@ -3464,7 +3712,14 @@ async function publishSongToGlobal(song){
 
     setSelectedSongIds([]);
 
-    setNotice(`${ids.length} song(s) moved to Recently Deleted.`);
+    setSelectionMode(false);
+
+    addToast({
+      message:`Moved ${ids.length} song(s) to Recently Deleted.`,
+      variant:'info',
+      undoLabel:'Undo',
+      onUndo:()=>bulkRestoreIds(ids)
+    });
 
   }
 
@@ -3813,6 +4068,7 @@ const heading=folder==='global'?'Global Music'
           {guestSongs.map(song=>{
 
             const on=guestPlayId===song.id;
+            const cleaned=cleanTrackTitle(song.title||song.filename,song.artist||'',song.album||'');
 
             return (
 
@@ -3824,11 +4080,13 @@ const heading=folder==='global'?'Global Music'
 
                 </button>
 
+                <TrackArtwork track={{...song,title:cleaned.title,artist:cleaned.artist}} size={38}/>
+
                 <div className="im-ginfo">
 
-                  <b>{song.title||song.filename}</b>
+                  <b title={song.title||song.filename}>{cleaned.title}</b>
 
-                  <small>{song.artist||'Unknown artist'}{song.album?' - '+song.album:''}</small>
+                  <small>{cleaned.artist||'Unknown artist'}{cleaned.album?' - '+cleaned.album:''}</small>
 
                 </div>
 
@@ -4034,6 +4292,8 @@ const heading=folder==='global'?'Global Music'
     currentTime,
     duration,
     contextMenu,
+    commandOpen,
+    avatarMenuOpen,
     dialog,
     settingsOpen,
     nowPlayingOpen,
@@ -4043,11 +4303,99 @@ const heading=folder==='global'?'Global Music'
     togglePlayPause,
     seekUnified,
     playStep,
+    toggleFav,
     navigatePage
   };
 
   return (
-    <div className={`app ${current?'has-mini-player':''}`}>
+    <div
+      className={`app ${current?'has-mini-player':''}`}
+      onDragEnter={e=>{
+        if(e.dataTransfer?.types?.includes('Files')){
+          e.preventDefault();
+          dragDepthRef.current++;
+          setDragFileActive(true);
+        }
+      }}
+      onDragOver={e=>{
+        if(e.dataTransfer?.types?.includes('Files')){
+          e.preventDefault();
+        }
+      }}
+      onDragLeave={e=>{
+        if(e.dataTransfer?.types?.includes('Files')){
+          dragDepthRef.current=Math.max(0,dragDepthRef.current-1);
+          if(dragDepthRef.current===0)setDragFileActive(false);
+        }
+      }}
+      onDrop={e=>{
+        if(!e.dataTransfer?.types?.includes('Files'))return;
+        e.preventDefault();
+        dragDepthRef.current=0;
+        setDragFileActive(false);
+        const dropped=Array.from(e.dataTransfer.files||[]);
+        if(!dropped.length)return;
+        const zip=dropped.find(f=>extOf(f.name)==='zip');
+        const audioDropped=dropped.filter(f=>audioTypes.has(extOf(f.name)));
+        const targetFld=currentFolderId()||uploadFolderId||null;
+        if(audioDropped.length)uploadFiles(audioDropped,targetFld);
+        else if(zip)importZip(zip);
+        else setNotice('Drop audio files (.mp3, .m4a, .flac, .wav, .ogg) or a .zip archive.');
+      }}
+    >
+      {dragFileActive&&(
+        <div className="im-dropzone-overlay im-glass" aria-hidden="true">
+          <div className="im-dropzone-card">
+            <CloudUpload size={42}/>
+            <h3>Drop music files anywhere</h3>
+            <p>Audio files &amp; .zip archives are automatically tagged with ID3 metadata and cover art.</p>
+          </div>
+        </div>
+      )}
+
+      {dupPrompt&&(
+        <div className="modal-backdrop im-modal-backdrop" role="dialog" aria-modal="true" aria-label="Duplicate song detected">
+          <div className="app-modal im-glass im-dup-modal">
+            <h3>Duplicate track detected</h3>
+            <p className="im-modal-sub"><b>{dupPrompt.filename}</b> matches an existing song in your library.</p>
+            <div className="modal-buttons">
+              <button type="button" onClick={()=>{const r=dupPrompt.resolve;setDupPrompt(null);r('skip-all');}}>Skip all duplicates</button>
+              <button type="button" onClick={()=>{const r=dupPrompt.resolve;setDupPrompt(null);r('skip');}}>Skip</button>
+              <button type="button" className="primary" onClick={()=>{const r=dupPrompt.resolve;setDupPrompt(null);r('keep');}}>Keep both</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {uploadQueue.length>0&&(
+        <aside className="im-upload-queue im-glass" aria-label="Upload progress">
+          <div className="im-upload-q-head">
+            <b>Imports ({uploadQueue.filter(u=>u.status==='done').length}/{uploadQueue.length})</b>
+            <button type="button" onClick={()=>setUploadQueue([])} aria-label="Dismiss upload list"><X size={14}/></button>
+          </div>
+          <div className="im-upload-q-list">
+            {uploadQueue.map(u=>{
+              const r=12;
+              const circ=2*Math.PI*r;
+              const dashOffset=circ*(1-(u.progress||0)/100);
+              return (
+                <div key={u.key} className={`im-upload-q-row is-${u.status}`}>
+                  <svg className="im-progress-ring" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+                    <circle cx="15" cy="15" r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="3"/>
+                    <circle cx="15" cy="15" r={r} fill="none" stroke="currentColor" strokeWidth="3"
+                      strokeDasharray={circ} strokeDashoffset={dashOffset} strokeLinecap="round"
+                      transform="rotate(-90 15 15)"/>
+                  </svg>
+                  <div className="im-upload-q-meta">
+                    <b title={u.name}>{u.name}</b>
+                    <small>{u.error||u.status}</small>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+      )}
       {jamOpen&&<JamRooms supabase={supabase} session={session} songs={publicSongs} audio={audio} current={current} playing={playing} onPlaySong={playSong} onClose={()=>setJamOpen(false)}/>}
       <OnlineMusic
         open={onlineMusicOpen}
@@ -4138,7 +4486,7 @@ const heading=folder==='global'?'Global Music'
         }}
         onTimeUpdate={handleAudioProgress}/>
 
-      <header>
+      <header className="im-glass">
         <div className="im-header-left">
           <button
             type="button"
@@ -4149,73 +4497,128 @@ const heading=folder==='global'?'Global Music'
           >
             {prefs.sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
           </button>
-          <div className="brand small"><Music2/><div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div></div>
+          <div className="brand small">
+            <span className="im-brand-mark"><Music2 size={18}/></span>
+            <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
+          </div>
         </div>
         <div className="im-header-actions">
-          <button type="button" className="im-header-pill" onClick={()=>navigatePage('search')} title="Global Search (Ctrl+K)">
-            <Search size={15}/> <span>Search</span> <kbd>Ctrl+K</kbd>
+          <button type="button" className="im-header-pill" onClick={()=>setCommandOpen(true)} title="Command Palette (Ctrl+K)">
+            <Search size={15}/> <span>Search or jump...</span> <kbd>Ctrl+K</kbd>
           </button>
           <button type="button" className="iconbtn" onClick={()=>setDialog({type:'shortcuts'})} title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts">
             <Keyboard size={18}/>
           </button>
-          <div className="user"><span>{session.user.email}</span><button className="iconbtn" onClick={signOut} title="Sign out"><LogOut size={18}/></button></div>
+          <div className="im-avatar-wrap" onClick={e=>e.stopPropagation()}>
+            <button
+              type="button"
+              className={`im-avatar-btn ${avatarMenuOpen?'is-open':''}`}
+              onClick={()=>setAvatarMenuOpen(v=>!v)}
+              aria-expanded={avatarMenuOpen}
+              aria-haspopup="menu"
+              title={session.user.email||'Account menu'}
+            >
+              <span className="im-avatar-circle">
+                {(session.user.user_metadata?.full_name||session.user.email||'I').trim().slice(0,2).toUpperCase()}
+              </span>
+              <span className="im-avatar-name">
+                {(session.user.user_metadata?.full_name||session.user.email?.split('@')[0]||'Listener')}
+              </span>
+              <ChevronDown size={14}/>
+            </button>
+            {avatarMenuOpen&&(
+              <div className="im-avatar-menu im-glass" role="menu">
+                <div className="im-avatar-head">
+                  <b>{session.user.user_metadata?.full_name||'Personal Cloud'}</b>
+                  <small>{session.user.email}</small>
+                </div>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);navigatePage('profile')}}><User size={15}/> Profile &amp; Appearance</button>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);navigatePage('stats')}}><BarChart3 size={15}/> Listening Stats</button>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setSettingsOpen(true)}}><SlidersHorizontal size={15}/> Player Settings &amp; EQ</button>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setDialog({type:'diary'})}}><FileEdit size={15}/> Music Diary</button>
+                <div className="im-menu-sep"/>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);exportLibraryBackup()}} disabled={backupBusy}><Download size={15}/> Export Library Backup</button>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);document.getElementById('im-backup-file')?.click()}} disabled={backupBusy}><Upload size={15}/> Restore Backup</button>
+                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setDialog({type:'shortcuts'})}}><Keyboard size={15}/> Keyboard Shortcuts</button>
+                <div className="im-menu-sep"/>
+                <button type="button" role="menuitem" className="is-danger" onClick={()=>{setAvatarMenuOpen(false);signOut()}}><LogOut size={15}/> Sign Out</button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       <div className={`layout ${prefs.sidebarCollapsed?'is-sidebar-collapsed':''}`}>
 
-        <aside className="sidebar">
-          <button type="button" className={activePage==='home'?'selected':''} onClick={()=>navigatePage('home')} title="Home"><Home size={18}/> Home</button>
-          <button type="button" className={activePage==='search'?'selected':''} onClick={()=>navigatePage('search')} title="Global Search (Ctrl+K)"><Search size={18}/> Search</button>
-          <button type="button" className={activePage==='library'&&folder==='all'?'selected':''} onClick={()=>navigateLibraryFolder('all')} title="All songs"><Music2 size={18}/> All songs <span>{songs.filter(s=>!s.deleted_at).length}</span></button>
-          <button type="button" className="im-add-songs-nav" onClick={()=>{navigatePage('library');setAddSongsOpen(v=>!v)}} title="Upload or import songs"><Plus size={17}/> Add Songs</button>
-          <button type="button" className={activePage==='library'&&folder==='global'?'selected':''} onClick={()=>navigateLibraryFolder('global')} title="Global Music">
-            <Compass size={18}/> Global Music <span>{publicSongs.length}</span>
-          </button>
-          <button type="button" className="im-jam-nav" onClick={()=>setOnlineMusicOpen(true)} title="Online Music">Online Music</button>
-          <button type="button" className="im-jam-nav" onClick={()=>setJamOpen(true)} title="Jam Rooms">Jam Rooms</button>
-          <button type="button" className={activePage==='library'&&folder==='favorites'?'selected':''} onClick={()=>navigateLibraryFolder('favorites')} title="Favourites"><Heart size={18}/> Favourites</button>
-          <button type="button" className={activePage==='library'&&folder==='recent'?'selected':''} onClick={()=>navigateLibraryFolder('recent')} title="Recently played"><Clock size={18}/> Recently played</button>
-          <button type="button" className={activePage==='library'&&folder==='most'?'selected':''} onClick={()=>navigateLibraryFolder('most')} title="Most played"><ArrowUpDown size={18}/> Most played</button>
+        <aside className="sidebar im-glass">
+          <button type="button" className={`im-nav-item ${activePage==='home'?'selected':''}`} onClick={()=>navigatePage('home')} title="Home"><Home size={18}/> <span>Home</span></button>
+          <button type="button" className={`im-nav-item ${activePage==='search'?'selected':''}`} onClick={()=>navigatePage('search')} title="Global Search"><Search size={18}/> <span>Search</span></button>
+          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='all'?'selected':''}`} onClick={()=>navigateLibraryFolder('all')} title="All songs"><Music2 size={18}/> <span>All songs</span> <em className="im-nav-count">{songs.filter(s=>!s.deleted_at).length}</em></button>
+          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='global'?'selected':''}`} onClick={()=>navigateLibraryFolder('global')} title="Global Music"><Compass size={18}/> <span>Global Music</span> <em className="im-nav-count">{publicSongs.length}</em></button>
+          <button type="button" className={`im-nav-item ${onlineMusicOpen?'selected':''}`} onClick={()=>setOnlineMusicOpen(true)} title="Online Music (YouTube & Audius)"><Cloud size={18}/> <span>Online Music</span></button>
+          <button type="button" className={`im-nav-item ${jamOpen?'selected':''}`} onClick={()=>setJamOpen(true)} title="Jam Rooms"><Radio size={18}/> <span>Jam Rooms</span></button>
+          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='favorites'?'selected':''}`} onClick={()=>navigateLibraryFolder('favorites')} title="Favourites"><Heart size={18}/> <span>Favourites</span></button>
+          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='recent'?'selected':''}`} onClick={()=>navigateLibraryFolder('recent')} title="Recently played"><Clock size={18}/> <span>Recently played</span></button>
+          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='most'?'selected':''}`} onClick={()=>navigateLibraryFolder('most')} title="Most played"><ArrowUpDown size={18}/> <span>Most played</span></button>
+          <button type="button" className={`im-nav-item ${activePage==='stats'?'selected':''}`} onClick={()=>navigatePage('stats')} title="Listening Stats"><BarChart3 size={18}/> <span>Listening Stats</span></button>
+          <button type="button" className="im-nav-item im-add-songs-nav" onClick={()=>{navigatePage('library');setAddSongsOpen(v=>!v)}} title="Upload or import songs"><Plus size={18}/> <span>Add Songs</span></button>
 
-          <div className="sidehead">FOLDERS <button onClick={addFolder} title="Create folder" aria-label="Create folder"><Plus size={16}/></button></div>
+          <div className="sidehead">
+            <button type="button" className="im-side-collapse" onClick={()=>setFoldersOpen(v=>!v)} aria-expanded={foldersOpen}>
+              {foldersOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
+              <span>FOLDERS ({folders.length})</span>
+            </button>
+            <button onClick={addFolder} title="Create folder" aria-label="Create folder"><Plus size={15}/></button>
+          </div>
 
-          {folders.map(f=>{
+          {foldersOpen&&folders.map(f=>{
             const count=songs.filter(song=>!song.deleted_at&&song.folder_id===f.id).length+(f.is_public?publicFolderSongs.filter(l=>l.folder_id===f.id).length:0);
             const ownsFolder=!f.user_id||session?.user?.id===f.user_id;
             return <div key={f.id} className="im-folder-row" onContextMenu={e=>openContextMenu(e,'folder',f)}>
-              <button type="button" className={`im-folder-open ${activePage==='library'&&folder===`folder:${f.id}`?'selected':''}`} onClick={()=>navigateLibraryFolder(`folder:${f.id}`)}>
+              <button
+                type="button"
+                title={f.name}
+                className={`im-folder-open ${activePage==='library'&&folder===`folder:${f.id}`?'selected':''}`}
+                onClick={()=>navigateLibraryFolder(`folder:${f.id}`)}
+              >
+                <FolderOpen size={15}/>
                 <span className="im-folder-label">{f.name}</span>
                 <span className="folder-song-count">{count}</span>
               </button>
-              {ownsFolder&&<button type="button" className="im-folder-rename" title="Rename folder" aria-label={`Rename folder ${f.name}`} onClick={(e)=>{e.stopPropagation();openFolderRename(f);}}>
+              {ownsFolder&&<button type="button" className="im-folder-rename" title={`Rename "${f.name}"`} aria-label={`Rename folder ${f.name}`} onClick={(e)=>{e.stopPropagation();openFolderRename(f);}}>
                 <Pencil size={14}/>
               </button>}
-              {session?.user?.id===f.user_id&&<button type="button" className="im-folder-delete" title="Delete folder" aria-label={`Delete folder ${f.name}`} onClick={(e)=>{e.stopPropagation();if(window.confirm(`Delete "${f.name}"? Songs will remain in your library.`))deleteFolderById(f.id);}}>
+              {session?.user?.id===f.user_id&&<button type="button" className="im-folder-delete" title={`Delete "${f.name}"`} aria-label={`Delete folder ${f.name}`} onClick={(e)=>{e.stopPropagation();if(window.confirm(`Delete "${f.name}"? Songs will remain in your library.`))deleteFolderById(f.id);}}>
                 <Trash2 size={15}/>
               </button>}
             </div>;
           })}
 
-          <div className="sidehead">PLAYLISTS</div>
+          <div className="sidehead">
+            <button type="button" className="im-side-collapse" onClick={()=>setPlaylistsOpen(v=>!v)} aria-expanded={playlistsOpen}>
+              {playlistsOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
+              <span>PLAYLISTS ({playlists.length})</span>
+            </button>
+          </div>
 
-          {playlists.map(p=>(
+          {playlistsOpen&&playlists.map(p=>(
             <div className={`playlist-row ${activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
-              <button className="playlist-name" onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}>
+              <button className="playlist-name" title={p.name} onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}>
                 <ListMusic size={15}/>
-                {p.name}
+                <span className="im-folder-label">{p.name}</span>
                 <span className="playlist-song-count">{(p.song_ids||[]).length+(p.shared_song_ids||[]).length}</span>
               </button>
-              <button className="iconbtn playlist-menu" title="Playlist options" aria-label={`Options for playlist ${p.name}`} onClick={e=>openContextMenu(e,'playlist',p)}><MoreHorizontal size={17}/></button>
+              <button className="iconbtn playlist-menu" title={`Options for ${p.name}`} aria-label={`Options for playlist ${p.name}`} onClick={e=>openContextMenu(e,'playlist',p)}><MoreHorizontal size={17}/></button>
             </div>
           ))}
 
           <div className="newplaylist"><input placeholder="New playlist" value={playlistName} onChange={e=>setPlaylistName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')addPlaylist()}}/><button onClick={addPlaylist} title="Create playlist" aria-label="Create playlist"><Plus size={16}/></button></div>
 
-          <div className="sidehead">LIBRARY</div>
+          <div className="sidehead"><span>LIBRARY</span></div>
 
-          <button type="button" className={activePage==='library'&&folder==='trash'?'selected':''} onClick={()=>navigateLibraryFolder('trash')}><Trash2 size={18}/> Recently Deleted <span>{songs.filter(s=>s.deleted_at).length}</span></button>
-          <button type="button" className={activePage==='profile'?'selected':''} onClick={()=>navigatePage('profile')}><User size={18}/> Profile &amp; Settings</button>
+          <button type="button" className={`im-nav-item ${activePage==='library'&&folder==='trash'?'selected':''}`} onClick={()=>navigateLibraryFolder('trash')} title="Recently Deleted"><Trash2 size={18}/> <span>Recently Deleted</span> <em className="im-nav-count">{songs.filter(s=>s.deleted_at).length}</em></button>
+          <button type="button" className={`im-nav-item ${activePage==='profile'?'selected':''}`} onClick={()=>navigatePage('profile')} title="Profile & Appearance"><User size={18}/> <span>Profile &amp; Appearance</span></button>
+          <button type="button" className="im-nav-item" onClick={()=>setSettingsOpen(true)} title="Player Settings & 10-Band EQ"><SlidersHorizontal size={18}/> <span>Audio &amp; EQ Settings</span></button>
 
         </aside>
 
@@ -4226,7 +4629,7 @@ const heading=folder==='global'?'Global Music'
           {activePage==='home'&&(
             <HomeDashboard
               session={session}
-              songs={songs}
+              songs={songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
               publicSongs={publicSongs}
               folders={folders}
               publicFolderSongs={publicFolderSongs}
@@ -4255,10 +4658,22 @@ const heading=folder==='global'?'Global Music'
             />
           )}
 
+          {activePage==='stats'&&(
+            <WrappedStats
+              songs={songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
+              historyItems={historyItems}
+              playlists={playlists}
+              diaryEntries={diaryEntries}
+              onPlaySong={playSong}
+              onOpenLibrary={()=>navigateLibraryFolder('all')}
+              onOpenOnlineMusic={()=>setOnlineMusicOpen(true)}
+            />
+          )}
+
           {activePage==='search'&&(
             <GlobalSearch
               supabase={supabase}
-              songs={songs}
+              songs={songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
               publicSongs={publicSongs}
               current={current}
               playing={playing}
@@ -4710,193 +5125,145 @@ const heading=folder==='global'?'Global Music'
 
           })()}
 
-          {visible.length>0&&selectionMode&&(
-
-            <div className="im-bulk-toolbar">
-
-              <label className="im-select-all">
-
-                <input type="checkbox"
-
-                  checked={visible.length>0&&visible.every(song=>selectedSongIds.includes(song.id))}
-
-                  onChange={toggleSelectVisible}/>
-
-                Select all
-
-              </label>
-
-              {selectedSongIds.length>0&&(
-
-                <>
-
-                  <span className="im-selected-count">{selectedSongIds.filter(id=>visible.some(song=>song.id===id)).length} selected</span>
-
-                  {folder==='trash'?(
-
-                    <>
-
-                      <button type="button" onClick={bulkRestoreSelected}>Restore selected</button>
-
-                      <button type="button" className="im-bulk-delete" onClick={bulkPermanentlyDeleteSelected}>Permanently delete</button>
-
-                    </>
-
-                  ):(
-
-                    <>
-
-                      <button type="button" onClick={()=>bulkMoveSelected(null)}>Move to Unfiled</button>
-
-                      {folders.map(f=><button type="button" key={f.id} onClick={()=>bulkMoveSelected(f.id)}>Folder: {f.name}</button>)}
-
-                      {playlists.map(p=><button type="button" key={p.id} onClick={()=>bulkAddSelectedToPlaylist(p)}>Add to: {p.name}</button>)}
-
-                      <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected}>Delete selected</button>
-
-                    </>
-
-                  )}
-
-                  <button type="button" onClick={()=>{setSelectedSongIds([]);setSelectionMode(false)}}>Clear</button>
-
-                </>
-
+          {visible.length>0&&(
+            <div className="im-select-row-top">
+              <button
+                type="button"
+                className={`im-btn ${selectionMode?'im-btn-primary':''}`}
+                onClick={()=>{
+                  setSelectionMode(v=>{
+                    if(v)setSelectedSongIds([]);
+                    return !v;
+                  });
+                }}
+              >
+                {selectionMode?'Done selecting':'Select songs'}
+              </button>
+              {selectionMode&&(
+                <label className="im-select-all">
+                  <input
+                    type="checkbox"
+                    checked={visible.length>0&&visible.filter(s=>!s._isPublic).every(song=>selectedSongIds.includes(song.id))}
+                    onChange={toggleSelectVisible}
+                  />
+                  <span>Select all</span>
+                </label>
               )}
-
             </div>
+          )}
 
+          {selectionMode&&selectedSongIds.length>0&&(
+            <div className="im-bulk-bar-floating im-glass" role="toolbar" aria-label="Bulk actions">
+              <span className="im-selected-count">{selectedSongIds.filter(id=>visible.some(song=>song.id===id)).length} selected</span>
+              {folder==='trash'?(
+                <>
+                  <button type="button" onClick={bulkRestoreSelected}>Restore</button>
+                  <button type="button" className="im-bulk-delete" onClick={bulkPermanentlyDeleteSelected}>Delete Forever</button>
+                </>
+              ):(
+                <>
+                  <button type="button" onClick={bulkFavoriteSelected}><Heart size={14}/> Favourite</button>
+                  <select
+                    aria-label="Move selected songs to folder"
+                    value=""
+                    onChange={e=>{
+                      const val=e.target.value;
+                      if(val==='__UNFILED__')bulkMoveSelected(null);
+                      else if(val)bulkMoveSelected(val);
+                    }}
+                  >
+                    <option value="" disabled>Move to Folder...</option>
+                    <option value="__UNFILED__">Unfiled (Main Library)</option>
+                    {folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+                  </select>
+                  {playlists.length>0&&(
+                    <select
+                      aria-label="Add selected songs to playlist"
+                      value=""
+                      onChange={e=>{
+                        const pl=playlists.find(p=>p.id===e.target.value);
+                        if(pl)bulkAddSelectedToPlaylist(pl);
+                      }}
+                    >
+                      <option value="" disabled>Add to Playlist...</option>
+                      {playlists.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  )}
+                  <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected}><Trash2 size={14}/> Delete</button>
+                </>
+              )}
+              <button type="button" onClick={()=>{setSelectedSongIds([]);setSelectionMode(false)}}>Clear</button>
+            </div>
           )}
 
           {busy && visible.length===0 ? (
             <SkeletonRows count={6}/>
           ) : (
-          <div className={`songlist ${prefs.libraryView==='grid'?'is-grid':'is-list'}`}>
-
-            {visible.map(s=>(
-
-              <div className={`song ${prefs.libraryView==='grid'?'is-grid-card':'is-list-row'} ${current?.id===s.id?'active':''}`} key={s.id}
-
-                onContextMenu={e=>openContextMenu(e,'song',s)}
-
-                onPointerDown={e=>startSongLongPress(e,s)}
-
-                onPointerUp={cancelSongLongPress}
-
-                onPointerLeave={cancelSongLongPress}
-
-                onPointerCancel={cancelSongLongPress}
-
-                onClickCapture={handleSongClickCapture}>
-
-                {selectionMode&&!s._isPublic&&(
-
-                  <input className="im-song-select" type="checkbox"
-
-                    aria-label={`Select ${s.title||s.filename}`}
-
-                    checked={selectedSongIds.includes(s.id)}
-
-                    onChange={()=>toggleSongSelection(s.id)}/>
-
-                )}
-
-                <button className="cover im-song-cover-btn" onClick={()=>playSong(s)} title={current?.id===s.id&&playing?'Pause':'Play'}>
-                  <TrackArtwork track={s} size={prefs.libraryView==='grid'?140:42} className="im-lib-art"/>
-                  <span className="im-cover-play">{current?.id===s.id&&playing?<Pause size={18}/>:<Play size={18}/>}</span>
-                </button>
-
-                <div className="songinfo">
-
-                  <b title={s.title||s.filename}>{s.title||s.filename}</b>
-
-                  <small>
-
-                    {s.artist||s.filename}{s.album?` \u00b7 ${s.album}`:''}
-
-                    {folder==='all'&&!s._isPublic&&(
-
-                      <span className="song-folder-label">
-
-                        {' \u00b7 '}{folders.find(f=>f.id===s.folder_id)?.name||'Unfiled'}
-
-                      </span>
-
-                    )}
-
-                  </small>
-
-                  {prefs.libraryView==='list'&&(
-                    <span className="im-song-meta-extra">
-                      {s.duration>0?formatDuration(s.duration):''}
-                      {s.duration>0&&s.created_at?' \u00b7 ':''}
-                      {s.created_at?formatShortDate(s.created_at):''}
-                    </span>
-                  )}
-
-                </div>
-
-                {folder==='trash'?(
-
-                  <div className="im-song-row-btns">
-
-                    <button className="iconbtn" title="Restore song" onClick={()=>restoreSong(s)}><RotateCcw size={17}/></button>
-
-                    <button className="iconbtn" title="Permanently delete record" onClick={()=>setDialog({type:'permanent',song:s})}><Trash size={17}/></button>
-
-                  </div>
-
-                ):(
-
-                  <div className="im-song-row-btns">
-
-                    {!s._isPublic&&(<button className={`iconbtn ${s.favorite?'liked':''}`} onClick={()=>toggleFav(s)} title={s.favorite?'Remove from Favourites':'Add to Favourites'} aria-label="Favourite"><Heart size={18} fill={s.favorite?'currentColor':'none'}/></button>)}
-
-                    {(!s._isPublic||session)&&(<button className="iconbtn" title="Song options" aria-label={`Options for ${s.title||s.filename}`} onClick={e=>openContextMenu(e,'song',s)}><MoreHorizontal size={18}/></button>)}
-
-                  </div>
-
-                )}
-
-              </div>
-
-            ))}
-
-            {!visible.length&&(
-              <EmptyState
-                icon={<Music2 size={34}/>}
-                title={
-                  search.trim()
-                    ? `No songs matching "${search.trim()}"`
-                    : folder==='trash'
-                      ? 'Recently Deleted is empty'
-                      : folder==='favorites'
-                        ? 'No favourite songs yet'
-                        : folder==='recent'
-                          ? 'No recently played songs yet'
-                          : 'Your library is waiting'
-                }
-                description={
-                  search.trim()
-                    ? 'Clear the search filter or try another keyword.'
-                    : folder==='trash'
-                      ? 'Deleted songs will appear here so you can restore them.'
-                      : 'Upload audio files, import a ZIP archive, or explore Online Music.'
-                }
-                actions={
-                  search.trim()
-                    ? [{label:'Clear Search',primary:true,onClick:()=>setSearch('')}]
-                    : folder==='trash'
-                      ? [{label:'Back to All Songs',onClick:()=>navigateLibraryFolder('all')}]
-                      : [
-                          {label:'Upload Song',primary:true,onClick:()=>setAddSongsOpen(true)},
-                          {label:'Explore Music',onClick:()=>setOnlineMusicOpen(true)}
-                        ]
-                }
-              />
-            )}
-
-          </div>
+            <VirtualSongList
+              items={visible.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
+              view={prefs.libraryView}
+              emptyContent={
+                <EmptyState
+                  icon={<Music2 size={34}/>}
+                  title={
+                    search.trim()
+                      ? `No songs matching "${search.trim()}"`
+                      : folder==='trash'
+                        ? 'Recently Deleted is empty'
+                        : folder==='favorites'
+                          ? 'No favourite songs yet'
+                          : folder==='recent'
+                            ? 'No recently played songs yet'
+                            : 'Your library is waiting'
+                  }
+                  description={
+                    search.trim()
+                      ? 'Clear the search filter or try another keyword.'
+                      : folder==='trash'
+                        ? 'Deleted songs will appear here so you can restore them.'
+                        : 'Upload audio files, import a ZIP archive, or explore Online Music.'
+                  }
+                  actions={
+                    search.trim()
+                      ? [{label:'Clear Search',primary:true,onClick:()=>setSearch('')}]
+                      : folder==='trash'
+                        ? [{label:'Back to All Songs',onClick:()=>navigateLibraryFolder('all')}]
+                        : [
+                            {label:'Upload Song',primary:true,onClick:()=>setAddSongsOpen(true)},
+                            {label:'Explore Music',onClick:()=>setOnlineMusicOpen(true)}
+                          ]
+                  }
+                />
+              }
+              renderItem={(s,idx)=>(
+                <SongRow
+                  key={s.id}
+                  song={s}
+                  index={idx}
+                  view={prefs.libraryView}
+                  isActive={current?.id===s.id}
+                  isPlaying={playing}
+                  isTrash={folder==='trash'}
+                  showFolderLabel={folder==='all'}
+                  folderName={folders.find(f=>f.id===s.folder_id)?.name||'Unfiled'}
+                  selectionMode={selectionMode}
+                  isSelected={selectedSongIds.includes(s.id)}
+                  isEditingInline={editingSongId===s.id}
+                  onToggleSelect={toggleSongSelection}
+                  onPlay={playSong}
+                  onToggleFav={toggleFav}
+                  onRestore={restoreSong}
+                  onPermanentDelete={songItem=>setDialog({type:'permanent',song:songItem})}
+                  onOpenContextMenu={(e,songItem)=>openContextMenu(e,'song',songItem)}
+                  onStartInlineEdit={id=>setEditingSongId(id)}
+                  onSaveInlineEdit={saveInlineSongMetadata}
+                  onCancelInlineEdit={()=>setEditingSongId(null)}
+                  onLongPressStart={startSongLongPress}
+                  onLongPressCancel={cancelSongLongPress}
+                  onClickCapture={handleSongClickCapture}
+                />
+              )}
+            />
           )}
 
           </div>}
@@ -5193,9 +5560,9 @@ const heading=folder==='global'?'Global Music'
       </div>}
 
       {current&&<footer
-        className="player player-advanced"
+        className="player player-advanced im-glass"
         style={prefs.dynamicBgEnabled&&artPalette?{
-          background:`linear-gradient(125deg, ${artPalette[0]} 0%, rgba(11,17,30,.96) 58%, ${artPalette[1]} 100%)`
+          background:`linear-gradient(125deg, ${artPalette[0]} 0%, rgba(13,19,34,.94) 58%, ${artPalette[1]} 100%)`
         }:undefined}
       >
         <div className="im-mini-progress" aria-hidden="true">
@@ -5208,22 +5575,20 @@ const heading=folder==='global'?'Global Music'
             onClick={()=>setNowPlayingOpen(true)}
             title="Open Full-Screen Now Playing"
           >
-            {current.artwork
-              ?<img className="im-player-art" src={current.artwork} alt="" loading="lazy"/>
-              :<div className="im-player-art im-player-art-fallback"><Music2 size={18}/></div>}
+            <TrackArtwork track={current} size={42} className="im-player-art"/>
             <div className="im-player-meta">
               <div className="im-player-title-row">
                 <span className={`im-source-pill is-${getTrackSource(current)}`}>{getSourceBadgeLabel(current)}</span>
-                <b>{current.title||current.filename}</b>
+                <b>{cleanTrackTitle(current.title||current.filename,current.artist||'').title}</b>
               </div>
-              <small>{current.artist||current.filename}</small>
+              <small>{cleanTrackTitle(current.title||current.filename,current.artist||'').artist||current.filename}</small>
             </div>
           </button>
 
           <div className="controls">
             <button className={shuffle?'player-active':''} title="Shuffle (toggle)" onClick={()=>{preloadedRef.current=null;setShuffle(v=>!v)}}><Shuffle size={16}/></button>
             <button title="Previous track (Ctrl+Left)" onClick={()=>playStep(-1)}><SkipBack size={18}/></button>
-            <button className="play" title={playing?'Pause (Space)':'Play (Space)'} onClick={togglePlayPause}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>
+            <button className="play im-play-morph" title={playing?'Pause (Space)':'Play (Space)'} onClick={togglePlayPause}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>
             <button title="Next track (Ctrl+Right)" onClick={()=>playStep(1)}><SkipForward size={18}/></button>
             <button className={repeatMode!=='off'?'player-active':''} title={`Repeat: ${repeatMode}`} onClick={()=>{
               setRepeatMode(v=>v==='off'?'all':v==='all'?'one':'off');
@@ -5232,17 +5597,33 @@ const heading=folder==='global'?'Global Music'
 
           <div className="player-timeline">
             <span>{formatTime(currentTime)}</span>
-            <input aria-label="Seek song" type="range" min="0" max={duration||0}
-              step="0.1" value={Math.min(currentTime,duration||0)}
-              onChange={e=>seekUnified(Number(e.target.value))}/>
+            <div
+              className="im-seek-track-wrap"
+              onMouseMove={e=>{
+                if(!duration)return;
+                const rect=e.currentTarget.getBoundingClientRect();
+                const ratio=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
+                setMiniSeekHover({pct:ratio*100,time:ratio*duration});
+              }}
+              onMouseLeave={()=>setMiniSeekHover(null)}
+            >
+              <div className="im-seek-rail" aria-hidden="true">
+                <div className="im-seek-buffered" style={{width:`${Math.min(100,Math.max(0,bufferedPercent))}%`}}/>
+                <div className="im-seek-fill" style={{width:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/>
+              </div>
+              {miniSeekHover&&<span className="im-seek-tooltip" style={{left:`${miniSeekHover.pct}%`}}>{formatTime(miniSeekHover.time)}</span>}
+              <input aria-label="Seek song" type="range" min="0" max={duration||0}
+                step="0.1" value={Math.min(currentTime,duration||0)}
+                onChange={e=>seekUnified(Number(e.target.value))}/>
+            </div>
             <span>{formatTime(duration)}</span>
           </div>
         </div>
 
         <div className="player-tools">
           <button type="button" className="im-np-expand-btn" title="Open Full-Screen Now Playing" onClick={()=>setNowPlayingOpen(true)}><Maximize2 size={15}/></button>
-          <button className={queueOpen?'player-active':''} title="Up next & history (Ctrl+Q)" onClick={()=>setQueueOpen(v=>!v)}>Queue{smartQueue.length?` (${smartQueue.length})`:''}</button>
-          <button type="button" className="eq-open-button settings-open-button" title="Audio & equalizer settings" onClick={()=>setSettingsOpen(true)}>Settings</button>
+          <button className={queueOpen?'player-active':''} title="Up next & history (Q)" onClick={()=>setQueueOpen(v=>!v)}>Queue{smartQueue.length?` (${smartQueue.length})`:''}</button>
+          <button type="button" className="eq-open-button settings-open-button" title="Audio & 10-band equalizer settings" onClick={()=>setSettingsOpen(true)}>EQ &amp; Audio</button>
           {getTrackSource(current)!=='youtube'&&(
             <>
               <button onClick={()=>{
@@ -5269,7 +5650,28 @@ const heading=folder==='global'?'Global Music'
         </div>
       </footer>}
 
-    {!current&&<button type="button" className="eq-open-button settings-open-button im-floating-settings" onClick={()=>setSettingsOpen(true)}>Settings</button>}
+    <CommandPalette
+      open={commandOpen}
+      onClose={()=>setCommandOpen(false)}
+      songs={songs}
+      publicSongs={publicSongs}
+      folders={folders}
+      playlists={playlists}
+      onPlaySong={playSong}
+      onOpenFolder={navigateLibraryFolder}
+      onOpenPage={navigatePage}
+      onOpenFullSearch={term=>{setSearchSeedQuery(term||'');navigatePage('search')}}
+      onRunAction={act=>{
+        if(act==='upload'){navigatePage('library');setAddSongsOpen(true);}
+        else if(act==='createPlaylist'){navigatePage('library');setTimeout(()=>document.querySelector('.newplaylist input')?.focus(),60);}
+        else if(act==='createFolder'){addFolder();}
+        else if(act==='toggleQueue'){setQueueOpen(v=>!v);}
+        else if(act==='smartDj'){startSmartMix();}
+        else if(act==='openOnline'){setOnlineMusicOpen(true);}
+        else if(act==='openJam'){setJamOpen(true);}
+        else if(act==='openSettings'){setSettingsOpen(true);}
+      }}
+    />
 
     {settingsOpen&&<div className="eq-modal-backdrop" onClick={()=>setSettingsOpen(false)}>
       <div className="eq-modal settings-modal" onClick={e=>e.stopPropagation()}>
@@ -5299,16 +5701,56 @@ const heading=folder==='global'?'Global Music'
             </label>}
           </div>
           <div className="eq-panel">
-          <div className="eq-heading">
-            <b>Equalizer</b>
-            <button type="button" onClick={()=>setEqEnabled(v=>!v)} className={eqEnabled?'eq-toggle active':'eq-toggle'}>{eqEnabled?'ON':'OFF'}</button>
-            <button type="button" onClick={()=>{setEqEnabled(true);setEqBass(8);setEqMid(0);setEqTreble(2)}} className="eq-boost">Bass Boost</button>
-            <button type="button" onClick={()=>{setEqBass(0);setEqMid(0);setEqTreble(0);setEqEnabled(false)}} className="eq-reset">Reset</button>
+            <div className="eq-heading">
+              <b>10-Band Equalizer</b>
+              <button type="button" onClick={()=>setEqEnabled(v=>!v)} className={eqEnabled?'eq-toggle active':'eq-toggle'}>{eqEnabled?'ON':'OFF'}</button>
+              <button type="button" onClick={()=>{setEqBands(Array(10).fill(0));setEqPresetName('Flat');setEqEnabled(false)}} className="eq-reset">Reset</button>
+            </div>
+            {current&&getTrackSource(current)==='youtube'&&(
+              <p className="im-eq-yt-note" role="status">
+                10-Band EQ applies to Personal Library, Global &amp; Audius decks only &mdash; YouTube playback uses the official embedded player.
+              </p>
+            )}
+            <div className="im-eq-presets">
+              {Object.entries(EQ_PRESETS).map(([presetKey,gains])=>(
+                <button
+                  type="button"
+                  key={presetKey}
+                  className={eqEnabled&&eqPresetName===presetKey?'is-active':''}
+                  onClick={()=>{
+                    setEqEnabled(true);
+                    setEqPresetName(presetKey);
+                    setEqBands([...gains]);
+                  }}
+                >
+                  {presetKey}
+                </button>
+              ))}
+            </div>
+            <div className="im-eq-10band">
+              {EQ_BAND_LABELS.map((label,idx)=>(
+                <label key={label} className="im-eq-band-col">
+                  <span className="im-eq-db">{eqBands[idx]>0?`+${eqBands[idx]}`:eqBands[idx]}</span>
+                  <input
+                    type="range"
+                    min="-12"
+                    max="12"
+                    step="1"
+                    aria-label={`${label} Hz gain`}
+                    value={eqBands[idx]}
+                    disabled={current&&getTrackSource(current)==='youtube'}
+                    onChange={e=>{
+                      const val=Number(e.target.value);
+                      setEqEnabled(true);
+                      setEqPresetName('Custom');
+                      setEqBands(prev=>prev.map((v,i)=>i===idx?val:v));
+                    }}
+                  />
+                  <small>{label}</small>
+                </label>
+              ))}
+            </div>
           </div>
-          <label>Bass <span>{eqBass} dB</span><input type="range" min="-12" max="12" step="1" value={eqBass} onChange={e=>setEqBass(Number(e.target.value))}/></label>
-          <label>Mid <span>{eqMid} dB</span><input type="range" min="-12" max="12" step="1" value={eqMid} onChange={e=>setEqMid(Number(e.target.value))}/></label>
-          <label>Treble <span>{eqTreble} dB</span><input type="range" min="-12" max="12" step="1" value={eqTreble} onChange={e=>setEqTreble(Number(e.target.value))}/></label>
-        </div>
         </div>
       </div>
     </div>}
@@ -5491,9 +5933,11 @@ const heading=folder==='global'?'Global Music'
             <div className="im-shortcuts-grid">
               <div><kbd>Space</kbd><span>Play / Pause current track</span></div>
               <div><kbd>←</kbd> / <kbd>→</kbd><span>Seek backward / forward 5s</span></div>
+              <div><kbd>↑</kbd> / <kbd>↓</kbd><span>Volume up / down</span></div>
               <div><kbd>Ctrl</kbd> + <kbd>←</kbd> / <kbd>→</kbd><span>Previous / Next track</span></div>
-              <div><kbd>Ctrl</kbd> + <kbd>K</kbd><span>Open Global Search</span></div>
-              <div><kbd>Ctrl</kbd> + <kbd>Q</kbd><span>Toggle Up Next Queue</span></div>
+              <div><kbd>Ctrl</kbd> + <kbd>K</kbd> or <kbd>/</kbd><span>Open Command Palette</span></div>
+              <div><kbd>Q</kbd> or <kbd>Ctrl</kbd> + <kbd>Q</kbd><span>Toggle Up Next Queue</span></div>
+              <div><kbd>L</kbd><span>Like / Unlike current song</span></div>
               <div><kbd>M</kbd><span>Mute / Unmute audio</span></div>
               <div><kbd>?</kbd><span>Show / hide this cheat sheet</span></div>
               <div><kbd>Esc</kbd><span>Close modal, drawer, or Now Playing</span></div>
@@ -5519,11 +5963,17 @@ const heading=folder==='global'?'Global Music'
         playing={playing}
         currentTime={currentTime}
         duration={duration}
+        bufferedPercent={bufferedPercent}
         volume={volume}
         muted={muted}
         shuffle={shuffle}
         repeatMode={repeatMode}
         queueCount={smartQueue.length}
+        smartQueue={smartQueue}
+        songs={songs}
+        getTrackSource={getTrackSource}
+        getSourceBadgeLabel={getSourceBadgeLabel}
+        analyserNode={analyserNodeRef.current}
         showLyricsByDefault={prefs.showLyricsByDefault}
         onTogglePlay={togglePlayPause}
         onPrev={()=>playStep(-1)}
@@ -5536,7 +5986,15 @@ const heading=folder==='global'?'Global Music'
         onToggleFav={toggleFav}
         onAddToQueue={s=>{addToQueue(s);setNotice(`Added to queue: ${s.title||s.filename}`)}}
         onAddToPlaylist={s=>openAddTo(s,'playlist')}
-        onOpenQueue={()=>{setNowPlayingOpen(false);setQueueOpen(true)}}
+        onPlayQueueItem={(s,idx)=>{
+          setSmartQueue(items=>items.filter((_,n)=>n!==idx));
+          preloadedRef.current=null;
+          playSong(s);
+        }}
+        onMoveQueueItem={moveQueueItem}
+        onRemoveQueueItem={removeFromQueue}
+        onClearQueue={clearQueue}
+        onShuffleQueue={shuffleQueue}
         onEditLyrics={s=>{setNowPlayingOpen(false);openSongEdit(s)}}
         onOpenYouTubeVideo={()=>{setNowPlayingOpen(false);setYoutubeDisplayMode('video')}}
       />

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, ListMusic, MoreHorizontal, Pause, Play, Search, Sparkles, X } from 'lucide-react';
 import { EmptyState, SkeletonRows, TrackArtwork, formatDuration } from './UiKit.jsx';
+import { cleanTrackTitle } from './utils/metadata.js';
 
 const decode = s => String(s || '')
   .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
@@ -362,6 +363,7 @@ export default function GlobalSearch({
 
   function renderResultRow(item, keyPrefix) {
     const active = current?.id === item.id;
+    const cleaned = cleanTrackTitle(item.title || item.filename, item.artist || '');
     return (
       <div
         key={`${keyPrefix}-${item.id}`}
@@ -373,20 +375,20 @@ export default function GlobalSearch({
           className="im-search-play"
           onClick={() => onPlaySong(item)}
           title={active && playing ? 'Pause' : 'Play'}
-          aria-label={active && playing ? `Pause ${item.title}` : `Play ${item.title}`}
+          aria-label={active && playing ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
         >
-          <TrackArtwork track={item} size={44} />
+          <TrackArtwork track={{ ...item, title: cleaned.title }} size={44} />
           <span className="im-search-play-overlay">
             {active && playing ? <Pause size={16} /> : <Play size={16} />}
           </span>
         </button>
         <div className="im-search-meta">
-          <b>{item.title || item.filename}</b>
+          <b title={item.title || item.filename}>{cleaned.title}</b>
           <small>
             <span className={`im-source-pill is-${item.source}`}>
               {item.isPlaylist ? 'YouTube Playlist' : item._source || item.source}
             </span>{' '}
-            {item.artist || 'Unknown artist'}
+            {cleaned.artist || 'Unknown artist'}
             {item.duration > 0 ? ` \u00b7 ${formatDuration(item.duration)}` : ''}
           </small>
         </div>

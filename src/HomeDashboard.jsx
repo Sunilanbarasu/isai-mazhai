@@ -1,11 +1,41 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Clock, Compass, FolderOpen, Heart, ListMusic, Music2,
   Pause, Play, Plus, Search, Sparkles, Upload
 } from 'lucide-react';
 import {
-  EmptyState, SkeletonCards, TrackArtwork, formatDuration, getGreeting
+  EmptyState, SkeletonCards, TrackArtwork, getGreeting
 } from './UiKit.jsx';
+import { cleanTrackTitle } from './utils/metadata.js';
+import RainCanvas from './components/RainCanvas.jsx';
+
+function CountUpNumber({ value }) {
+  const target = Number(value) || 0;
+  const [display, setDisplay] = useState(target);
+
+  useEffect(() => {
+    const reduce = typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || target <= 0) {
+      setDisplay(target);
+      return;
+    }
+    const startVal = 0;
+    const duration = 480;
+    const started = performance.now();
+    let rafId = 0;
+    const step = (now) => {
+      const p = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplay(Math.round(startVal + (target - startVal) * eased));
+      if (p < 1) rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => { if (rafId) cancelAnimationFrame(rafId); };
+  }, [target]);
+
+  return <span>{display}</span>;
+}
 
 const TAMIL_DISCOVERY_PROMPTS = [
   { label: 'Ilaiyaraaja Classics', query: 'Ilaiyaraaja Tamil songs', subtitle: 'Timeless melodies' },
@@ -157,54 +187,67 @@ export default function HomeDashboard({
     };
   }
 
-  function renderTrackCard(track, keyPrefix) {
+  function renderTrackCard(track, keyPrefix, idx = 0) {
     const src = getTrackSource(track);
     const active = current?.id === track.id;
+    const cleaned = cleanTrackTitle(track.title || track.filename, track.artist || '');
     return (
       <article
         key={`${keyPrefix}-${track.id}`}
-        className={`im-home-card ${active ? 'is-active' : ''}`}
+        className={`im-home-card im-stagger-item ${active ? 'is-active' : ''}`}
+        style={{ '--stagger': Math.min(idx, 11) }}
         onContextMenu={e => onOpenContextMenu?.(e, 'song', track)}
       >
         <div className="im-home-card-art">
-          <TrackArtwork track={track} size={148} className="im-home-cover" />
+          <TrackArtwork track={{ ...track, title: cleaned.title }} size={148} className="im-home-cover" />
           <button
             type="button"
             className="im-card-play"
             onClick={() => onPlaySong(track)}
             title={active && playing ? 'Pause' : 'Play'}
-            aria-label={active && playing ? `Pause ${track.title}` : `Play ${track.title}`}
+            aria-label={active && playing ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
           >
             {active && playing ? <Pause size={18} /> : <Play size={18} />}
           </button>
           <span className={`im-source-pill is-${src}`}>{getSourceBadgeLabel(track)}</span>
         </div>
         <div className="im-home-card-meta">
-          <b title={track.title || track.filename}>{track.title || track.filename}</b>
-          <small>{track.artist || track.filename || 'Unknown artist'}</small>
+          <b className="im-clamp-2" title={track.title || track.filename}>{cleaned.title}</b>
+          <small>{cleaned.artist || track.filename || 'Unknown artist'}</small>
         </div>
       </article>
     );
   }
 
+  const totalPlays = useMemo(
+    () => Math.max(historyItems.length, activeSongs.reduce((sum, s) => sum + (Number(s.play_count) || 0), 0)),
+    [activeSongs, historyItems.length]
+  );
+
+  const continueClean = continueItem
+    ? cleanTrackTitle(continueItem.title || continueItem.filename, continueItem.artist || '')
+    : null;
+
   return (
     <div className="im-home-dashboard im-page-enter">
       <section className="im-home-hero">
-        <div>
+        <RainCanvas active={Boolean(playing)} dropCount={18} />
+        <div className="im-hero-content">
           <p className="eyebrow">ISAI MAZHAI &middot; PERSONAL CLOUD</p>
           <h1>{getGreeting()}, {userName}</h1>
-          <p className="im-home-sub">
-            {activeSongs.length > 0
-              ? `${activeSongs.length} library ${activeSongs.length === 1 ? 'song' : 'songs'} \u00b7 ${playlists.length} ${playlists.length === 1 ? 'playlist' : 'playlists'} \u00b7 ${folders.length} ${folders.length === 1 ? 'folder' : 'folders'}`
-              : 'Your personal music space is ready. Upload songs or discover Tamil & independent music.'}
-          </p>
+          <div className="im-home-stats-pills">
+            <span><CountUpNumber value={activeSongs.length} /> songs</span>
+            <span><CountUpNumber value={playlists.length} /> playlists</span>
+            <span><CountUpNumber value={folders.length} /> folders</span>
+            <span><CountUpNumber value={totalPlays} /> plays</span>
+          </div>
         </div>
-        <div className="im-home-hero-actions">
+        <div className="im-home-hero-actions im-hero-content">
           <button type="button" className="primary" onClick={onOpenAddSongs}>
             <Upload size={16} /> Upload Songs
           </button>
           <button type="button" onClick={onOpenSearch}>
-            <Search size={16} /> Global Search
+            <Search size={16} /> Search
           </button>
           <button type="button" onClick={onOpenOnlineMusic}>
             <Compass size={16} /> Online Music
@@ -221,13 +264,13 @@ export default function HomeDashboard({
             className="im-continue-card"
             onContextMenu={e => onOpenContextMenu?.(e, 'song', continueItem)}
           >
-            <TrackArtwork track={continueItem} size={76} />
+            <TrackArtwork track={{ ...continueItem, title: continueClean.title }} size={76} />
             <div className="im-continue-info">
               <span className={`im-source-pill is-${getTrackSource(continueItem)}`}>
                 {getSourceBadgeLabel(continueItem)}
               </span>
-              <h3>{continueItem.title || continueItem.filename}</h3>
-              <p>{continueItem.artist || continueItem.filename || 'Unknown artist'}</p>
+              <h3>{continueClean.title}</h3>
+              <p>{continueClean.artist || continueItem.filename || 'Unknown artist'}</p>
             </div>
             <button
               type="button"

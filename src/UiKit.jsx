@@ -1,7 +1,8 @@
 import React from 'react';
-import { Music2 } from 'lucide-react';
+import { getSongVisualToken } from './utils/metadata.js';
 
 export const ACCENT_PRESETS = {
+  indigo: { primary: '#6366F1', secondary: '#22D3EE', glow: 'rgba(99, 102, 241, 0.36)' },
   blue: { primary: '#5585f7', secondary: '#2672d3', glow: 'rgba(85, 133, 247, 0.35)' },
   violet: { primary: '#8b5cf6', secondary: '#6366f1', glow: 'rgba(139, 92, 246, 0.35)' },
   emerald: { primary: '#10b981', secondary: '#059669', glow: 'rgba(16, 185, 129, 0.35)' },
@@ -11,7 +12,7 @@ export const ACCENT_PRESETS = {
 
 export const DEFAULT_PREFS = {
   theme: 'dark',
-  accent: 'blue',
+  accent: 'indigo',
   libraryView: 'list',
   librarySort: 'newest',
   lastPage: 'home',
@@ -26,7 +27,7 @@ export const DEFAULT_PREFS = {
 const VALID_THEMES = new Set(['dark', 'midnight', 'light']);
 const VALID_VIEWS = new Set(['list', 'grid']);
 const VALID_SORTS = new Set(['newest', 'recent', 'az', 'za', 'artist', 'duration', 'plays', 'favorites']);
-const VALID_PAGES = new Set(['home', 'search', 'library', 'online', 'profile']);
+const VALID_PAGES = new Set(['home', 'search', 'library', 'stats', 'online', 'profile']);
 const VALID_LAYOUTS = new Set(['standard', 'compact']);
 const VALID_SEARCH_SOURCES = new Set(['all', 'personal', 'global', 'audius', 'youtube']);
 
@@ -207,10 +208,27 @@ export function SkeletonRows({ count = 5 }) {
   );
 }
 
-export function EmptyState({ icon, title, description, actions = [] }) {
+function EmptyIllustration() {
   return (
-    <div className="im-empty-state">
-      <div className="im-empty-icon">{icon || <Music2 size={32} />}</div>
+    <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+      <defs>
+        <linearGradient id="imEmptyGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#6366F1" />
+          <stop offset="100%" stopColor="#22D3EE" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="28" fill="url(#imEmptyGrad)" opacity="0.16" />
+      <path d="M27 42V20l18-4v20" stroke="url(#imEmptyGrad)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <circle cx="23" cy="43" r="5" fill="url(#imEmptyGrad)" />
+      <circle cx="41" cy="39" r="5" fill="url(#imEmptyGrad)" />
+    </svg>
+  );
+}
+
+export function EmptyState({ icon, title, description, actions = [], compact = false }) {
+  return (
+    <div className={`im-empty-state ${compact ? 'is-compact' : ''}`}>
+      <div className="im-empty-icon">{icon || <EmptyIllustration />}</div>
       <h3>{title}</h3>
       {description && <p>{description}</p>}
       {actions.length > 0 && (
@@ -232,7 +250,8 @@ export function EmptyState({ icon, title, description, actions = [] }) {
 }
 
 export function TrackArtwork({ track, size = 44, className = '' }) {
-  const [c1, c2] = getFallbackPalette(track?.title || track?.filename || 'im');
+  const label = track?.title || track?.filename || track?.artist || 'IM';
+  const token = getSongVisualToken(`${label} ${track?.artist || ''}`);
   if (track?.artwork) {
     return (
       <img
@@ -244,16 +263,18 @@ export function TrackArtwork({ track, size = 44, className = '' }) {
       />
     );
   }
+  const fontSize = Math.max(12, Math.round(size * 0.34));
   return (
     <div
-      className={`im-artwork-fallback ${className}`}
+      className={`im-artwork-fallback im-pattern-${token.patternType} ${className}`}
       style={{
         width: size,
         height: size,
-        background: `linear-gradient(135deg, ${c1}, ${c2})`
+        fontSize,
+        background: `linear-gradient(${token.angle}deg, ${token.c1}, ${token.c2})`
       }}
     >
-      <Music2 size={Math.max(16, Math.round(size * 0.42))} />
+      <span className="im-artwork-monogram">{token.initials}</span>
     </div>
   );
 }

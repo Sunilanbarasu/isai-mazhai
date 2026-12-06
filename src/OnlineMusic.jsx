@@ -1,5 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { EmptyState, SkeletonRows } from './UiKit.jsx';
+import React, { useEffect, useMemo, useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
+import { EmptyState, SkeletonCards, TrackArtwork } from './UiKit.jsx';
+import { Tabs } from './components/Primitives.jsx';
+import { cleanTrackTitle } from './utils/metadata.js';
 
 const decode = s => String(s || '')
   .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
@@ -155,9 +158,18 @@ export default function OnlineMusic({
   const [youtubePlaylists, setYoutubePlaylists] = useState([]);
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [onlineError, setOnlineError] = useState('');
+  const [playlistUnavailable, setPlaylistUnavailable] = useState(false);
   const [notice, setNotice] = useState('');
   const [savingIds, setSavingIds] = useState([]);
   const [savedIds, setSavedIds] = useState([]);
+  const [openMenuId, setOpenMenuId] = useState(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = () => setOpenMenuId(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [openMenuId]);
 
   const activeSection = source === 'audius'
     ? 'audius-songs'
@@ -237,6 +249,7 @@ export default function OnlineMusic({
     const wantPlaylists = kindArg === 'playlists';
     setOnlineBusy(true);
     setOnlineError('');
+    setPlaylistUnavailable(false);
     setNotice('');
     if (wantPlaylists) setYoutubePlaylists([]);
     else setYoutubeVideos([]);
@@ -244,28 +257,50 @@ export default function OnlineMusic({
       const { data, error } = await supabase.functions.invoke('youtube-search', {
         body: { query: term, maxResults: 24, type: wantPlaylists ? 'playlist' : 'video' }
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
       if (wantPlaylists) {
-        if (!Array.isArray(data?.playlists)) {
-          throw new Error('Playlist search needs the updated youtube-search function.');
+        if (error || data?.error || !Array.isArray(data?.playlists)) {
+          console.warn(
+            '[OnlineMusic] Playlist search unavailable (falling back to YouTube songs):',
+            error?.message || data?.error || 'Response missing playlists array'
+          );
+          const fallback = await supabase.functions.invoke('youtube-search', {
+            body: { query: term, maxResults: 24, type: 'video' }
+          });
+          if (!fallback.error && Array.isArray(fallback.data?.videos)) {
+            const clean = fallback.data.videos.filter(v => v.videoId && !isShort(v));
+            setYoutubeVideos(clean);
+            setKind('songs');
+            setPlaylistUnavailable(true);
+            return;
+          }
+          setPlaylistUnavailable(true);
+          return;
         }
         setYoutubePlaylists(data.playlists);
         if (!data.playlists.length) setOnlineError('No YouTube playlists found. Try another search.');
       } else {
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
         if (!Array.isArray(data?.videos)) throw new Error('Unexpected YouTube search response.');
         const clean = data.videos.filter(v => v.videoId && !isShort(v));
         setYoutubeVideos(clean);
         if (!clean.length) setOnlineError('No YouTube songs found (Shorts filtered out). Try another search.');
       }
     } catch (error) {
-      setOnlineError(error.message || 'YouTube search failed. Please try again.');
+      if (wantPlaylists) {
+        console.warn('[OnlineMusic] YouTube playlist search failed:', error);
+        setPlaylistUnavailable(true);
+      } else {
+        console.error('[OnlineMusic] YouTube search failed:', error);
+        setOnlineError(error.message || 'YouTube search failed. Please try again.');
+      }
     } finally {
       setOnlineBusy(false);
     }
   }
 
   function searchOnline() {
+    setOpenMenuId(null);
     if (source === 'youtube') {
       if (kind === 'songs') setYoutubeVideos([]);
       else setYoutubePlaylists([]);
@@ -277,7 +312,9 @@ export default function OnlineMusic({
 
   function selectSection(section) {
     setOnlineError('');
+    setPlaylistUnavailable(false);
     setNotice('');
+    setOpenMenuId(null);
     if (section === 'youtube-songs') {
       setSource('youtube');
       setKind('songs');
@@ -488,9 +525,55 @@ export default function OnlineMusic({
       ? youtubePlaylists.length
       : onlineTracks.length;
 
+  const sectionTabs = [
+    { value: 'youtube-songs', label: `YouTube Songs${youtubeVideos.length ? ` (${youtubeVideos.length})` : ''}` },
+    { value: 'youtube-playlists', label: `YouTube Playlists${youtubePlaylists.length ? ` (${youtubePlaylists.length})` : ''}` },
+    { value: 'audius-songs', label: `Audius Songs${onlineTracks.length ? ` (${onlineTracks.length})` : ''}` }
+  ];
+
+  const renderCardMenu = (normalized, extra = null) => (
+    <div className="im-online-menu-wrap" onClick={e => e.stopPropagation()}>
+      <button
+        type="button"
+        className="im-online-more-btn"
+        title="More options"
+        aria-label={`Options for ${normalized.title}`}
+        aria-expanded={openMenuId === normalized.id}
+        onClick={() => setOpenMenuId(id => (id === normalized.id ? null : normalized.id))}
+      >
+        <MoreHorizontal size={17} />
+      </button>
+      {openMenuId === normalized.id && (
+        <div className="im-online-card-menu im-glass" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpenMenuId(null);
+              handleQueueAction(normalized, 'next');
+            }}
+          >
+            Play Next
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpenMenuId(null);
+              handleQueueAction(normalized, 'add');
+            }}
+          >
+            Add to Queue
+          </button>
+          {extra}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="im-online-overlay">
-      <section className="im-online-page">
+    <div className="im-online-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose?.(); }}>
+      <section className="im-online-page im-glass">
         <header className="im-online-header">
           <div>
             <span className="im-online-kicker">ISAI MAZHAI &middot; DISCOVER</span>
@@ -500,56 +583,12 @@ export default function OnlineMusic({
           <button type="button" onClick={onClose} aria-label="Close Online Music">&times;</button>
         </header>
 
-        <div className="im-online-source-switch" role="tablist" aria-label="Online music sources">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={source === 'youtube'}
-            className={source === 'youtube' ? 'active' : ''}
-            onClick={() => selectSection(kind === 'playlists' ? 'youtube-playlists' : 'youtube-songs')}
-          >
-            YouTube Music
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={source === 'audius'}
-            className={source === 'audius' ? 'active' : ''}
-            onClick={() => selectSection('audius-songs')}
-          >
-            Audius
-          </button>
-        </div>
-
-        <div className="im-online-sections" role="tablist" aria-label="Organized online results">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSection === 'youtube-songs'}
-            className={activeSection === 'youtube-songs' ? 'active' : ''}
-            onClick={() => selectSection('youtube-songs')}
-          >
-            YouTube Songs {youtubeVideos.length > 0 ? `(${youtubeVideos.length})` : ''}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSection === 'youtube-playlists'}
-            className={activeSection === 'youtube-playlists' ? 'active' : ''}
-            onClick={() => selectSection('youtube-playlists')}
-          >
-            YouTube Playlists {youtubePlaylists.length > 0 ? `(${youtubePlaylists.length})` : ''}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSection === 'audius-songs'}
-            className={activeSection === 'audius-songs' ? 'active' : ''}
-            onClick={() => selectSection('audius-songs')}
-          >
-            Audius Songs {onlineTracks.length > 0 ? `(${onlineTracks.length})` : ''}
-          </button>
-        </div>
+        <Tabs
+          items={sectionTabs}
+          value={activeSection}
+          onChange={selectSection}
+          ariaLabel="Online music sections"
+        />
 
         <div className="im-online-searchbar">
           <span><SearchIcon /></span>
@@ -570,172 +609,160 @@ export default function OnlineMusic({
           </button>
         </div>
 
+        {playlistUnavailable && (
+          <div className="im-online-fallback-banner" role="status">
+            <span>Playlist search is temporarily unavailable{youtubeVideos.length > 0 ? ' \u2014 showing songs instead.' : '.'}</span>
+            <button
+              type="button"
+              className="im-online-retry-btn"
+              onClick={() => searchYouTube('playlists')}
+              disabled={onlineBusy}
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {onlineError && <div className="jam-online-error" role="alert">{onlineError}</div>}
         {notice && <div className="im-online-notice" role="status">{notice}</div>}
 
         <div className="im-online-results">
-          {activeSection === 'youtube-songs' && youtubeVideos.map(video => {
-            const normalized = normalizeYouTubeItem(video, false);
-            const active = currentTrack?.id === normalized.id;
-            const queued = smartQueue.some(q => q.id === normalized.id);
-            return (
-              <div className={'jam-online-track' + (active ? ' is-playing' : '')} key={video.videoId}>
-                {video.thumbnail
-                  ? <img src={video.thumbnail} alt="" loading="lazy" />
-                  : <div className="jam-search-art"><PlayIcon /></div>}
-                <div className="jam-search-info">
-                  <strong>{normalized.title}</strong>
-                  <small>
-                    <span className="im-source-pill is-youtube">YouTube &middot; Song</span>{' '}
-                    {normalized.artist}
-                  </small>
-                </div>
-                <div className="im-online-actions">
-                  <button
-                    type="button"
-                    className="im-online-queue-btn"
-                    title="Play next"
-                    onClick={() => handleQueueAction(normalized, 'next')}
+          {!onlineBusy && activeListLength > 0 && (
+            <div className="im-online-grid">
+              {activeSection === 'youtube-songs' && youtubeVideos.map((video, idx) => {
+                const normalized = normalizeYouTubeItem(video, false);
+                const cleaned = cleanTrackTitle(normalized.title, normalized.artist);
+                const active = currentTrack?.id === normalized.id;
+                const queued = smartQueue.some(q => q.id === normalized.id);
+                return (
+                  <article
+                    className={`im-online-card im-stagger-item ${active ? 'is-playing' : ''}`}
+                    style={{ '--stagger': Math.min(idx, 11) }}
+                    key={video.videoId}
                   >
-                    Next
-                  </button>
-                  <button
-                    type="button"
-                    className="im-online-queue-btn"
-                    title={queued ? 'Already in queue' : 'Add to queue'}
-                    onClick={() => handleQueueAction(normalized, 'add')}
-                  >
-                    {queued ? 'Queued' : '+ Queue'}
-                  </button>
-                  <button
-                    type="button"
-                    title={active && isPlaying ? 'Pause' : 'Play'}
-                    onClick={() => playYouTubeItem(video, false)}
-                  >
-                    {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                    <div className="im-online-card-art">
+                      <TrackArtwork track={{ ...normalized, title: cleaned.title }} size={180} className="im-online-cover" />
+                      <button
+                        type="button"
+                        className="im-online-play-fab"
+                        title={active && isPlaying ? 'Pause' : 'Play'}
+                        aria-label={active && isPlaying ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
+                        onClick={() => playYouTubeItem(video, false)}
+                      >
+                        {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
+                      </button>
+                    </div>
+                    <div className="im-online-card-body">
+                      <div className="im-online-card-top">
+                        <strong className="im-clamp-2" title={normalized.title}>{cleaned.title}</strong>
+                        {renderCardMenu(normalized)}
+                      </div>
+                      <small className="im-online-card-sub">
+                        <span className="im-source-pill is-youtube">YouTube</span>
+                        <span>{normalized.artist}{queued ? ' \u00b7 In Queue' : ''}</span>
+                      </small>
+                    </div>
+                  </article>
+                );
+              })}
 
-          {activeSection === 'youtube-playlists' && youtubePlaylists.map(list => {
-            const normalized = normalizeYouTubeItem(list, true);
-            const active = currentTrack?.id === normalized.id;
-            const queued = smartQueue.some(q => q.id === normalized.id);
-            return (
-              <div className={'jam-online-track' + (active ? ' is-playing' : '')} key={list.playlistId}>
-                {list.thumbnail
-                  ? <img src={list.thumbnail} alt="" loading="lazy" />
-                  : <div className="jam-search-art"><PlayIcon /></div>}
-                <div className="jam-search-info">
-                  <strong>{normalized.title}</strong>
-                  <small>
-                    <span className="im-source-pill is-youtube-list">YouTube &middot; Playlist</span>{' '}
-                    {normalized.artist}
-                  </small>
-                </div>
-                <div className="im-online-actions">
-                  <button
-                    type="button"
-                    className="im-online-queue-btn"
-                    title="Play next"
-                    onClick={() => handleQueueAction(normalized, 'next')}
+              {activeSection === 'youtube-playlists' && youtubePlaylists.map((list, idx) => {
+                const normalized = normalizeYouTubeItem(list, true);
+                const cleaned = cleanTrackTitle(normalized.title, normalized.artist);
+                const active = currentTrack?.id === normalized.id;
+                const queued = smartQueue.some(q => q.id === normalized.id);
+                return (
+                  <article
+                    className={`im-online-card im-stagger-item ${active ? 'is-playing' : ''}`}
+                    style={{ '--stagger': Math.min(idx, 11) }}
+                    key={list.playlistId}
                   >
-                    Next
-                  </button>
-                  <button
-                    type="button"
-                    className="im-online-queue-btn"
-                    title={queued ? 'Already in queue' : 'Add playlist to queue'}
-                    onClick={() => handleQueueAction(normalized, 'add')}
-                  >
-                    {queued ? 'Queued' : '+ Queue'}
-                  </button>
-                  <button
-                    type="button"
-                    title={active && isPlaying ? 'Pause playlist' : 'Play playlist'}
-                    onClick={() => playYouTubeItem(list, true)}
-                  >
-                    {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                    <div className="im-online-card-art">
+                      <TrackArtwork track={{ ...normalized, title: cleaned.title }} size={180} className="im-online-cover" />
+                      <button
+                        type="button"
+                        className="im-online-play-fab"
+                        title={active && isPlaying ? 'Pause playlist' : 'Play playlist'}
+                        aria-label={`Play playlist ${cleaned.title}`}
+                        onClick={() => playYouTubeItem(list, true)}
+                      >
+                        {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
+                      </button>
+                    </div>
+                    <div className="im-online-card-body">
+                      <div className="im-online-card-top">
+                        <strong className="im-clamp-2" title={normalized.title}>{cleaned.title}</strong>
+                        {renderCardMenu(normalized)}
+                      </div>
+                      <small className="im-online-card-sub">
+                        <span className="im-source-pill is-youtube-list">Playlist</span>
+                        <span>{normalized.artist}{queued ? ' \u00b7 In Queue' : ''}</span>
+                      </small>
+                    </div>
+                  </article>
+                );
+              })}
 
-          {activeSection === 'audius-songs' && onlineTracks.map(track => {
-            const normalized = normalizeAudiusTrack(track);
-            const art = track.artwork?.['150x150'] || track.artwork?.['480x480'];
-            const duration = track.duration
-              ? `${Math.floor(track.duration / 60)}:${String(track.duration % 60).padStart(2, '0')}`
-              : 'Online track';
-            const eligibility = getAudiusDownloadEligibility(track);
-            const saved = isTrackAlreadySaved(track);
-            const saving = savingIds.includes(track.id);
-            const active = currentTrack?.id === normalized.id;
-            const queued = smartQueue.some(q => q.id === normalized.id);
-            return (
-              <div className={'jam-online-track' + (active ? ' is-playing' : '')} key={track.id}>
-                {art ? <img src={art} alt="" loading="lazy" /> : <div className="jam-search-art"><PlayIcon /></div>}
-                <div className="jam-search-info">
-                  <strong>{normalized.title}</strong>
-                  <small>
-                    <span className="im-source-pill is-audius">Audius &middot; Song</span>{' '}
-                    {normalized.artist} &middot; {duration}
-                  </small>
-                </div>
-                <div className="im-online-actions">
-                  <button
-                    type="button"
-                    className="im-online-queue-btn"
-                    title="Play next"
-                    onClick={() => handleQueueAction(normalized, 'next')}
+              {activeSection === 'audius-songs' && onlineTracks.map((track, idx) => {
+                const normalized = normalizeAudiusTrack(track);
+                const cleaned = cleanTrackTitle(normalized.title, normalized.artist);
+                const duration = track.duration
+                  ? `${Math.floor(track.duration / 60)}:${String(track.duration % 60).padStart(2, '0')}`
+                  : 'Stream';
+                const eligibility = getAudiusDownloadEligibility(track);
+                const saved = isTrackAlreadySaved(track);
+                const saving = savingIds.includes(track.id);
+                const active = currentTrack?.id === normalized.id;
+                const queued = smartQueue.some(q => q.id === normalized.id);
+                return (
+                  <article
+                    className={`im-online-card im-stagger-item ${active ? 'is-playing' : ''}`}
+                    style={{ '--stagger': Math.min(idx, 11) }}
+                    key={track.id}
                   >
-                    Next
-                  </button>
-                  <button
-                    type="button"
-                    className="im-online-queue-btn"
-                    title={queued ? 'Already in queue' : 'Add to queue'}
-                    onClick={() => handleQueueAction(normalized, 'add')}
-                  >
-                    {queued ? 'Queued' : '+ Queue'}
-                  </button>
-                  <button
-                    type="button"
-                    className="im-online-save"
-                    disabled={!eligibility.eligible || saved || saving}
-                    title={
-                      saved
-                        ? 'Already saved in your library'
-                        : eligibility.eligible
-                          ? 'Save authorized track to your cloud library'
-                          : eligibility.reason
-                    }
-                    onClick={() => saveAudius(track)}
-                  >
-                    {saved
-                      ? 'Saved'
-                      : saving
-                        ? 'Saving...'
-                        : eligibility.eligible
-                          ? <><SaveIcon /> Save</>
-                          : 'Unavailable'}
-                  </button>
-                  <button
-                    type="button"
-                    title={active && isPlaying ? 'Pause track' : 'Play track'}
-                    onClick={() => playAudiusTrack(track)}
-                  >
-                    {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                    <div className="im-online-card-art">
+                      <TrackArtwork track={{ ...normalized, title: cleaned.title }} size={180} className="im-online-cover" />
+                      <button
+                        type="button"
+                        className="im-online-play-fab"
+                        title={active && isPlaying ? 'Pause track' : 'Play track'}
+                        aria-label={active && isPlaying ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
+                        onClick={() => playAudiusTrack(track)}
+                      >
+                        {active && isPlaying ? <PauseIcon /> : <PlayIcon />}
+                      </button>
+                    </div>
+                    <div className="im-online-card-body">
+                      <div className="im-online-card-top">
+                        <strong className="im-clamp-2" title={normalized.title}>{cleaned.title}</strong>
+                        {renderCardMenu(
+                          normalized,
+                          eligibility.eligible ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={saved || saving}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                saveAudius(track);
+                              }}
+                            >
+                              {saved ? 'Saved to Library' : saving ? 'Saving...' : 'Save to Cloud Library'}
+                            </button>
+                          ) : null
+                        )}
+                      </div>
+                      <small className="im-online-card-sub">
+                        <span className="im-source-pill is-audius">Audius</span>
+                        <span>{normalized.artist} &middot; {duration}{queued ? ' \u00b7 Queued' : ''}</span>
+                      </small>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
 
-          {!onlineBusy && !onlineError && !activeListLength && (
+          {!onlineBusy && !onlineError && !playlistUnavailable && !activeListLength && (
             <EmptyState
               title="Find your next favourite"
               description={
@@ -748,7 +775,7 @@ export default function OnlineMusic({
             />
           )}
 
-          {onlineBusy && <SkeletonRows count={5} />}
+          {onlineBusy && <SkeletonCards count={6} />}
         </div>
 
         <footer className="im-online-footer">

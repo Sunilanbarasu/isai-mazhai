@@ -1,0 +1,221 @@
+
+========== src/main.jsx ==========
+
+--- LINE 25995 ---
+25995: async function playSong(song){
+26055: if(!song)return;
+
+--- LINE 40339 ---
+40339: function playStep(direction){
+40399: if(direction>0 && smartQueue.length){
+
+--- LINE 45649 ---
+45649: setSmartQueue(items=>items.filter(song=>song.id!==next.song.id));
+45709: setCurrent(next.song);
+
+--- LINE 50269 ---
+50269: function handleSongEnded(){
+50329: if(transitionRef.current)return;
+
+--- LINE 51709 ---
+51709: setSmartQueue(items=>items.slice(1));
+51769: }
+
+--- LINE 58009 ---
+58009: async function addFolder(){
+58069: setDialog({type:'folder',isPublic:true});
+
+--- LINE 58309 ---
+58309: async function saveFolder(){
+58369: const name=dialogText.trim();
+
+--- LINE 61309 ---
+61309: async function savePlaylistRename(){
+61369: const name=dialogText.trim();
+
+--- LINE 64969 ---
+64969: async function addFolderToSong(song,folderId){
+65029: const {error}=await supabase.from('songs').update({folder_id:folderId||null}).eq('id',song.id);
+
+--- LINE 68399 ---
+68391: }
+68399: async function deleteFolderById(folderId){
+68401: if(!session?.user?.id){
+68403: setNotice('Please sign in to delete folders.');
+68405: return;
+68407: }
+68411: const target=folders.find(f=>f.id===folderId);
+68413: if(!target || target.user_id!==session.user.id){
+68415: setNotice('Only the folder owner can delete this folder.');
+68417: return;
+68419: }
+68423: // Detach personal songs first. Their audio records are preserved.
+68425: const {error: songError}=await supabase
+68427: .from('songs')
+68429: .update({folder_id:null})
+68431: .eq('folder_id',folderId)
+68433: .eq('user_id',session.user.id);
+68437: if(songError){
+68439: setNotice('Could not safely detach songs: '+songError.message);
+68441: return;
+68443: }
+68447: // Remove only folder membership links, never shared song records.
+68449: const {error: linkError}=await supabase
+68451: .from('public_folder_songs')
+68453: .delete()
+68455: .eq('folder_id',folderId);
+68459: if(linkError){
+68461: setNotice('Could not remove folder links: '+linkError.message);
+68463: return;
+
+--- LINE 78207 ---
+78203: <div className="app">
+78205: {jamOpen&&<JamRooms supabase={supabase} session={session} songs={publicSongs} audio={audio} current={current} playing={playing} onPlaySong={playSong} onClose={()=>setJamOpen(false)}/>}
+78207: <OnlineMusic open={onlineMusicOpen} supabase={supabase} onClose={()=>setOnlineMusicOpen(false)} onPlayTrack={(track)=>playSong(track)} onPauseTrack={()=>{if(audio.current){audio.current.pause();setPlaying(false);}}}/>
+78267: <header>
+
+--- LINE 89735 ---
+89729: <div className="song-actions">
+89735: <button type="button" onClick={()=>{preloadedRef.current=null;setSmartQueue(items=>[s,...items]);setMenuSong(null)}}>Play next</button>
+89741: <button type="button" onClick={()=>{preloadedRef.current=null;setSmartQueue(items=>[...items,s]);setMenuSong(null)}}>Add to queue</button>
+89747: <button type="button" onClick={()=>{publishSongToGlobal(s);setMenuSong(null)}}>Publish to Global Music</button>
+89753: <button type="button" onClick={()=>openSongEdit(s)}><FileEdit size={15}/> Edit details, notes & lyrics</button>
+89759: <button type="button" className="im-sub-toggle" onClick={()=>openAddTo(s,'folder')}>Add to folder</button>
+89765: <button type="button" className="im-sub-toggle" onClick={()=>openAddTo(s,'playlist')}>Add to playlist</button>
+89771: <button type="button" className="danger-action" onClick={()=>{setMenuSong(null);setDialog({type:'deleteSong',song:s})}}><Trash2 size={15}/> Move to Recently Deleted</button>
+89777: </div>
+
+--- LINE 89741 ---
+89735: <button type="button" onClick={()=>{preloadedRef.current=null;setSmartQueue(items=>[s,...items]);setMenuSong(null)}}>Play next</button>
+89741: <button type="button" onClick={()=>{preloadedRef.current=null;setSmartQueue(items=>[...items,s]);setMenuSong(null)}}>Add to queue</button>
+89747: <button type="button" onClick={()=>{publishSongToGlobal(s);setMenuSong(null)}}>Publish to Global Music</button>
+89753: <button type="button" onClick={()=>openSongEdit(s)}><FileEdit size={15}/> Edit details, notes & lyrics</button>
+89759: <button type="button" className="im-sub-toggle" onClick={()=>openAddTo(s,'folder')}>Add to folder</button>
+89765: <button type="button" className="im-sub-toggle" onClick={()=>openAddTo(s,'playlist')}>Add to playlist</button>
+89771: <button type="button" className="danger-action" onClick={()=>{setMenuSong(null);setDialog({type:'deleteSong',song:s})}}><Trash2 size={15}/> Move to Recently Deleted</button>
+89777: </div>
+
+--- LINE 91911 ---
+91911: <button className="im-q-title" onClick={()=>{setSmartQueue(items=>items.filter((_,n)=>n!==i));preloadedRef.current=null;playSong(s)}}>{s.title||s.filename}</button>
+91941: <button className="im-q-x" title="Remove" onClick={()=>{setSmartQueue(items=>items.filter((_,n)=>n!==i));preloadedRef.current=null}}>?</button>
+91971: </li>;
+
+--- LINE 91941 ---
+91941: <button className="im-q-x" title="Remove" onClick={()=>{setSmartQueue(items=>items.filter((_,n)=>n!==i));preloadedRef.current=null}}>?</button>
+91971: </li>;
+92001: })}
+
+========== src/OnlineMusic.jsx ==========
+
+--- LINE 118 ---
+111: function switchKind(next){
+112: setKind(next);
+113: setOnlineError('');
+114: const has=next==='songs'?youtubeVideos.length:youtubePlaylists.length;
+115: if(onlineQuery.trim()&&!has)searchYouTube(next);
+116: }
+118: async function playOnline(track){
+119: if(!track?.id)return;
+120: try{
+121: if(playingOnlineId===track.id){
+122: if(onPauseTrack)onPauseTrack();
+123: else if(onlineAudio.current)onlineAudio.current.pause();
+124: setPlayingOnlineId(null);
+125: return;
+126: }
+128: setYoutubeVideo(null);
+129: const base=track._audiusBase||'https://discoveryprovider.audius.co/v1';
+130: const streamUrl=`${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`;
+132: if(onPlayTrack){
+133: await onPlayTrack({
+134: id:`online-audius-${track.id}`,
+135: title:decode(track.title)||'Untitled track',
+136: artist:decode(track.user?.name)||'Audius artist',
+137: filename:`${decode(track.title)||'audius-track'}.mp3`,
+138: storage_path:streamUrl,
+139: _isOnline:true,
+140: _source:'Audius'
+141: });
+142: }else{
+143: const audioElement=onlineAudio.current;
+144: if(!audioElement)return;
+145: audioElement.pause();
+146: audioElement.src=streamUrl;
+147: audioElement.load();
+148: await audioElement.play();
+
+--- LINE 158 ---
+151: setPlayingOnlineId(track.id);
+152: }catch(error){
+153: setPlayingOnlineId(null);
+154: setOnlineError('Playback failed. This track may not be streamable in your region.');
+155: }
+156: }
+158: function playYouTube(item){
+159: const isList=!!item?.playlistId;
+160: const id=isList?item.playlistId:item?.videoId;
+161: if(!id)return;
+162: if(isList?!/^[a-zA-Z0-9_-]{10,64}$/.test(id):!/^[a-zA-Z0-9_-]{11}$/.test(id))return;
+163: if(onlineAudio.current){
+164: onlineAudio.current.pause();
+165: onlineAudio.current.removeAttribute('src');
+166: onlineAudio.current.load();
+167: }
+168: setPlayingOnlineId(null);
+169: setYoutubeVideo(current=>current?.id===id?null:{id,isList,title:decode(item.title)});
+170: }
+172: async function saveAudius(track){
+173: if(!supabase){setOnlineError('Supabase is not connected.');return;}
+174: setSavingId(track.id);
+175: setOnlineError('');
+176: setNotice('');
+177: try{
+178: const {data:userData}=await supabase.auth.getUser();
+179: const uid=userData?.user?.id;
+180: if(!uid)throw new Error('Please sign in to save songs.');
+181: const base=track._audiusBase||'https://discoveryprovider.audius.co/v1';
+182: const res=await fetch(`${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`);
+183: if(!res.ok)throw new Error('Could not download this track.');
+184: const blob=await res.blob();
+185: const title=track.title||'Untitled track';
+186: const artist=track.user?.name||'Audius artist';
+187: const safe=(artist+' - '+title).replace(/[^a-zA-Z0-9 _.-]/g,'').trim().replace(/\s+/g,'_').slice(0,90)||('audius_'+track.id);
+
+--- LINE 172 ---
+164: onlineAudio.current.pause();
+165: onlineAudio.current.removeAttribute('src');
+166: onlineAudio.current.load();
+167: }
+168: setPlayingOnlineId(null);
+169: setYoutubeVideo(current=>current?.id===id?null:{id,isList,title:decode(item.title)});
+170: }
+172: async function saveAudius(track){
+173: if(!supabase){setOnlineError('Supabase is not connected.');return;}
+174: setSavingId(track.id);
+175: setOnlineError('');
+176: setNotice('');
+177: try{
+178: const {data:userData}=await supabase.auth.getUser();
+179: const uid=userData?.user?.id;
+180: if(!uid)throw new Error('Please sign in to save songs.');
+181: const base=track._audiusBase||'https://discoveryprovider.audius.co/v1';
+182: const res=await fetch(`${base}/tracks/${encodeURIComponent(track.id)}/stream?app_name=isai_mazhai`);
+183: if(!res.ok)throw new Error('Could not download this track.');
+184: const blob=await res.blob();
+185: const title=track.title||'Untitled track';
+186: const artist=track.user?.name||'Audius artist';
+187: const safe=(artist+' - '+title).replace(/[^a-zA-Z0-9 _.-]/g,'').trim().replace(/\s+/g,'_').slice(0,90)||('audius_'+track.id);
+188: const filename=safe+'.mp3';
+189: const path=`${uid}/${Date.now()}-${filename}`;
+190: const up=await supabase.storage.from('music').upload(path,blob,{contentType:blob.type||'audio/mpeg',upsert:false});
+191: if(up.error)throw up.error;
+192: const ins=await supabase.from('songs').insert({user_id:uid,title,artist,filename,storage_path:path});
+193: if(ins.error){
+194: await supabase.storage.from('music').remove([path]);
+195: throw ins.error;
+196: }
+197: setSavedIds(ids=>[...ids,track.id]);
+198: window.dispatchEvent(new Event('im-songs-changed'));
+199: setNotice('Saved to your library: '+title);
+
+========== src/style.css ==========

@@ -1,19 +1,29 @@
-﻿const CACHE_NAME = "isai-mazhai-shell-v1";
-const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest"];
+﻿const CACHE_NAME = "isai-mazhai-shell-v2";
+const ART_CACHE = "isai-mazhai-cover-art-v1";
+const APP_SHELL = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/logo.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png"
+];
 
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_SHELL))
+      .then(cache => cache.addAll(APP_SHELL).catch(() => {}))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", event => {
+  const keep = new Set([CACHE_NAME, ART_CACHE, "isai-mazhai-offline-audio-v1", "isai-mazhai-id3-art-v1"]);
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(
-        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+        keys.filter(key => !keep.has(key)).map(key => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
@@ -21,9 +31,33 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
+  if (request.method !== "GET") return;
   const url = new URL(request.url);
 
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  // Cache cover art (Spotify-like stale-while-revalidate for artwork images)
+  if (
+    request.destination === "image" &&
+    (url.origin === self.location.origin ||
+      /ytimg\.com|ggpht\.com|audius|cn-staging|coverartarchive|mzstatic/i.test(url.hostname))
+  ) {
+    event.respondWith(
+      caches.open(ART_CACHE).then(async cache => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then(res => {
+            if (res && (res.ok || res.type === "opaque")) {
+              cache.put(request, res.clone()).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
+      })
+    );
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -37,7 +71,7 @@ self.addEventListener("fetch", event => {
   }
 
   if (url.pathname.startsWith("/assets/") ||
-      url.pathname === "/manifest.webmanifest") {
+      APP_SHELL.includes(url.pathname)) {
     event.respondWith(
       caches.match(request).then(cached => cached || fetch(request).then(response => {
         if (response.ok) {

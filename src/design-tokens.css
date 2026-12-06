@@ -1,0 +1,114 @@
+/* ==========================================================================
+   Isai Mazhai ("Midnight Rain") Design System Tokens
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Core Surfaces */
+  --bg: #070A12;
+  --surface: #0D1322;
+  --surface-2: #131B2F;
+  --surface-3: #1A2440;
+  --glass-bg: rgba(13, 19, 34, 0.72);
+  --glass-bg-strong: rgba(13, 19, 34, 0.9);
+  --glass-solid: #0D1322;
+
+  /* Borders & Highlights */
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Typography */
+  --text: #E9EDFA;
+  --text-muted: #8F9BBA;
+  --text-faint: #5B6685;
+  --font-sans: 'DM Sans', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Type Scale */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+
+  /* Accents & Semantic Colors */
+  --accent: #6366F1;
+  --accent-2: #22D3EE;
+  --accent-gradient: linear-gradient(135deg, #6366F1, #22D3EE);
+  --accent-glow: rgba(99, 102, 241, 0.36);
+  --love: #FB7185;
+  --warm: #F5B544;
+  --success: #34D399;
+  --danger: #F87171;
+
+  /* Radii & Shadows */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.58);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), 0 0 16px var(--accent-glow);
+
+  /* Legacy variable aliases for backward CSS compatibility */
+  --im-bg: var(--bg);
+  --im-surface: var(--surface);
+  --im-surface-2: var(--surface-2);
+  --im-border: var(--border);
+  --im-text: var(--text);
+  --im-muted: var(--text-muted);
+  --im-accent: var(--accent);
+  --im-accent-2: var(--accent-2);
+  --im-accent-glow: var(--accent-glow);
+  --im-radius: var(--r-md);
+}
+
+[data-theme="midnight"] {
+  --bg: #03050a;
+  --surface: #080c17;
+  --surface-2: #0f1628;
+  --surface-3: #162038;
+  --glass-bg: rgba(8, 12, 23, 0.78);
+  --glass-bg-strong: rgba(8, 12, 23, 0.94);
+  --glass-solid: #080c17;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F3F6FC;
+  --surface: #FFFFFF;
+  --surface-2: #F8FAFC;
+  --surface-3: #E2E8F0;
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-bg-strong: rgba(255, 255, 255, 0.96);
+  --glass-solid: #FFFFFF;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --text: #0F172A;
+  --text-muted: #475569;
+  --text-faint: #64748B;
+  --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 24px 56px rgba(15, 23, 42, 0.14);
+}
+
+.im-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .im-glass {
+    background: var(--glass-solid);
+  }
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

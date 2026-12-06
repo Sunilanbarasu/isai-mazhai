@@ -28,7 +28,10 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const query = String(body.query || "").trim();
-    const searchType = body.type === "playlist" ? "playlist" : "video";
+    const searchType =
+      body.type === "playlist" || body.searchType === "playlist"
+        ? "playlist"
+        : "video";
     const maxResults = Math.min(
       Math.max(Number(body.maxResults) || 20, 1),
       25
