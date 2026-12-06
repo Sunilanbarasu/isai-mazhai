@@ -762,12 +762,15 @@ function App(){
 
   const currentSection=onlineMusicOpen?'online':(jamOpen?'jam':(activePage==='library'&&folder==='favorites'?'favorites':activePage||'home'));
 
+  const miniPlayerRef=useRef(null);
+
   useEffect(()=>{
     const root=document.documentElement;
     const preset=ACCENT_PRESETS[prefs.accent];
     root.setAttribute('data-theme',prefs.theme||'monsoon');
     root.setAttribute('data-section',currentSection);
     root.setAttribute('data-player-layout',prefs.playerLayout||'standard');
+    root.style.setProperty('--sidebar-w',prefs.sidebarCollapsed?'0px':'245px');
     if(preset && prefs.accent!=='sunset'){
       root.style.setProperty('--accent',preset.primary);
       root.style.setProperty('--accent-2',preset.secondary);
@@ -779,7 +782,86 @@ function App(){
     }else{
       ['--accent','--accent-2','--accent-gradient','--accent-glow','--im-accent','--im-accent-2','--im-accent-glow'].forEach(p=>root.style.removeProperty(p));
     }
-  },[prefs.theme,prefs.accent,prefs.playerLayout,currentSection]);
+  },[prefs.theme,prefs.accent,prefs.playerLayout,prefs.sidebarCollapsed,currentSection]);
+
+  useEffect(()=>{
+    const root=document.documentElement;
+    const el=miniPlayerRef.current;
+    if(!current||!el){
+      root.style.setProperty('--player-h','0px');
+      return;
+    }
+    const sync=()=>root.style.setProperty('--player-h',`${Math.round(el.getBoundingClientRect().height)}px`);
+    sync();
+    if(typeof ResizeObserver!=='function')return;
+    const ro=new ResizeObserver(sync);
+    ro.observe(el);
+    return ()=>ro.disconnect();
+  },[current?.id,prefs.playerLayout]);
+
+  const durCacheRef=useRef(()=>{
+    try{return JSON.parse(localStorage.getItem('im-dur-cache-v1')||'{}')||{};}catch{return {};}
+  });
+  const durProbeActiveRef=useRef(new Set());
+
+  function recordSongDuration(songId,rawDur){
+    const dur=Math.round(Number(rawDur)||0);
+    if(!songId||!Number.isFinite(dur)||dur<=0)return;
+    const map=typeof durCacheRef.current==='function'?(durCacheRef.current=durCacheRef.current()):durCacheRef.current;
+    if(map[songId]===dur)return;
+    map[songId]=dur;
+    try{localStorage.setItem('im-dur-cache-v1',JSON.stringify(map));}catch{}
+    setSongs(prev=>prev.some(s=>s.id===songId&&!(s.duration>0))?prev.map(s=>s.id===songId?{...s,duration:dur}:s):prev);
+    setPublicSongs(prev=>prev.some(s=>s.id===songId&&!(s.duration>0))?prev.map(s=>s.id===songId?{...s,duration:dur}:s):prev);
+  }
+
+  useEffect(()=>{
+    const map=typeof durCacheRef.current==='function'?(durCacheRef.current=durCacheRef.current()):durCacheRef.current;
+    if(songs.some(s=>!(s.duration>0)&&map[s.id]>0)){
+      setSongs(prev=>prev.map(s=>(!(s.duration>0)&&map[s.id]>0)?{...s,duration:map[s.id]}:s));
+    }
+    if(publicSongs.some(s=>!(s.duration>0)&&map[s.id]>0)){
+      setPublicSongs(prev=>prev.map(s=>(!(s.duration>0)&&map[s.id]>0)?{...s,duration:map[s.id]}:s));
+    }
+  },[songs.length,publicSongs.length]);
+
+  useEffect(()=>{
+    if(!session?.user?.id)return;
+    const candidates=[...songs,...publicSongs].filter(s=>!s.deleted_at&&!(s.duration>0)&&s.storage_path&&!durProbeActiveRef.current.has(s.id)).slice(0,8);
+    if(!candidates.length)return;
+    let cancelled=false;
+    (async()=>{
+      for(const item of candidates){
+        if(cancelled)break;
+        durProbeActiveRef.current.add(item.id);
+        try{
+          const url=await getSongPlaybackUrl(item);
+          if(cancelled||!url)continue;
+          await new Promise(resolve=>{
+            const probe=new Audio();
+            probe.preload='metadata';
+            const done=()=>{
+              probe.onloadedmetadata=null;
+              probe.onerror=null;
+              probe.src='';
+              resolve();
+            };
+            const t=setTimeout(done,4000);
+            probe.onloadedmetadata=()=>{
+              clearTimeout(t);
+              if(Number.isFinite(probe.duration)&&probe.duration>0){
+                recordSongDuration(item.id,probe.duration);
+              }
+              done();
+            };
+            probe.onerror=()=>{clearTimeout(t);done();};
+            probe.src=url;
+          });
+        }catch{}
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[session?.user?.id,songs.length,publicSongs.length]);
 
   const [reducedReason,setReducedReason]=useState(()=>prefersReducedMotion()?'system':'');
   const [reducedBannerDismissed,setReducedBannerDismissed]=useState(false);
@@ -2742,62 +2824,35 @@ async function publishSongToGlobal(song){
 
   }
 
-  function getSimilarSongs(){
-
-    if(!current)return [];
-
-    const words=value=>String(value||'').toLowerCase()
-
-      .replace(/[^a-z0-9 ]/g,' ').split(/\\s+/).filter(word=>word.length>2);
-
-    const currentWords=new Set(words(current.title));
-
-    return songs.filter(song=>!song.deleted_at && song.id!==current.id)
-
-      .map(song=>{
-
-        let score=0;
-
-        if(current.artist && song.artist &&
-
-          current.artist.trim().toLowerCase()===song.artist.trim().toLowerCase())score+=10;
-
-        if(current.album && song.album &&
-
-          current.album.trim().toLowerCase()===song.album.trim().toLowerCase())score+=6;
-
-        const songWords=words(song.title);
-
-        score+=songWords.filter(word=>currentWords.has(word)).length*2;
-
-        if(song.favorite)score+=1;
-
-        if(recentIds.includes(song.id))score+=0.5;
-
-        score+=Math.min(Number(song.play_count)||0,20)*0.05;
-
-        return {song,score};
-
-      })
-
-      .filter(item=>item.score>0)
-
-      .sort((a,b)=>b.score-a.score)
-
-      .map(item=>item.song)
-
-      .slice(0,12);
-
-  }
-
   function startSmartMix(){
+    const getSeedMatches=()=>{
+      if(!current)return [];
+      const words=value=>String(value||'').toLowerCase()
+        .replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(word=>word.length>2);
+      const currentWords=new Set(words(current.title));
+      return songs.filter(song=>!song.deleted_at && song.id!==current.id)
+        .map(song=>{
+          let score=0;
+          if(current.artist && song.artist &&
+            current.artist.trim().toLowerCase()===song.artist.trim().toLowerCase())score+=10;
+          if(current.album && song.album &&
+            current.album.trim().toLowerCase()===song.album.trim().toLowerCase())score+=6;
+          const songWords=words(song.title);
+          score+=songWords.filter(word=>currentWords.has(word)).length*2;
+          if(song.favorite)score+=1;
+          if(recentIds.includes(song.id))score+=0.5;
+          score+=Math.min(Number(song.play_count)||0,20)*0.05;
+          return {song,score};
+        })
+        .filter(item=>item.score>0)
+        .sort((a,b)=>b.score-a.score)
+        .map(item=>item.song)
+        .slice(0,12);
+    };
 
     const ranked=current
-
-      ? getSimilarSongs()
-
+      ? getSeedMatches()
       : songs.filter(song=>!song.deleted_at && !song.favorite===false)
-
           .sort((a,b)=>(Number(b.play_count)||0)-(Number(a.play_count)||0));
 
     const pool=ranked.length?ranked:
@@ -4870,7 +4925,11 @@ const heading=folder==='global'?'Global Music'
           }
         }}
         onLoadedMetadata={e=>{
-          if(e.currentTarget===audio.current)setDuration(e.currentTarget.duration||0);
+          if(e.currentTarget===audio.current){
+            const d=e.currentTarget.duration||0;
+            setDuration(d);
+            if(currentRef.current?.id&&d>0)recordSongDuration(currentRef.current.id,d);
+          }
         }}
         onDurationChange={e=>{
           if(e.currentTarget===audio.current)setDuration(e.currentTarget.duration||0);
@@ -4892,7 +4951,11 @@ const heading=folder==='global'?'Global Music'
           }
         }}
         onLoadedMetadata={e=>{
-          if(e.currentTarget===audio.current)setDuration(e.currentTarget.duration||0);
+          if(e.currentTarget===audio.current){
+            const d=e.currentTarget.duration||0;
+            setDuration(d);
+            if(currentRef.current?.id&&d>0)recordSongDuration(currentRef.current.id,d);
+          }
         }}
         onDurationChange={e=>{
           if(e.currentTarget===audio.current)setDuration(e.currentTarget.duration||0);
@@ -4901,6 +4964,14 @@ const heading=folder==='global'?'Global Music'
 
       <header className="im-glass">
         <div className="im-header-left">
+          <button
+            type="button"
+            className="iconbtn im-mobile-menu-slot"
+            aria-label="Open navigation menu"
+            onClick={()=>document.body.classList.toggle('nav-open')}
+          >
+            <span/><span/><span/>
+          </button>
           <button
             type="button"
             className="iconbtn im-sidebar-toggle"
@@ -5012,10 +5083,10 @@ const heading=folder==='global'?'Global Music'
             <button onClick={addFolder} title="Create folder" aria-label="Create folder"><Plus size={15}/></button>
           </div>
 
-          {foldersOpen&&folders.map(f=>{
+          {foldersOpen&&folders.map((f,idx)=>{
             const count=songs.filter(song=>!song.deleted_at&&song.folder_id===f.id).length+(f.is_public?publicFolderSongs.filter(l=>l.folder_id===f.id).length:0);
             const ownsFolder=!f.user_id||session?.user?.id===f.user_id;
-            return <div key={f.id} className="im-folder-row" onContextMenu={e=>openContextMenu(e,'folder',f)}>
+            return <div key={f.id} className="im-folder-row im-fan-row" style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'folder',f)}>
               <button
                 type="button"
                 title={f.name}
@@ -5044,8 +5115,8 @@ const heading=folder==='global'?'Global Music'
             </button>
           </div>
 
-          {playlistsOpen&&playlists.map(p=>(
-            <div className={`playlist-row im-folder-row ${activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
+          {playlistsOpen&&playlists.map((p,idx)=>(
+            <div className={`playlist-row im-folder-row im-fan-row ${activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
               <button type="button" className="playlist-name im-side-row-btn" title={p.name} onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}>
                 <span className="im-side-ico"><ListMusic size={18}/></span>
                 <span className="im-folder-label">{p.name}</span>
@@ -5557,44 +5628,6 @@ const heading=folder==='global'?'Global Music'
 
           </div>
 
-          {current&&(()=>{
-
-            const recommendations=getSimilarSongs();
-
-            return recommendations.length>0&&(
-
-              <section className="similar-panel">
-
-                <div className="similar-heading">
-
-                  <div><b>Similar Songs</b><small>Based on this track's artist, album and title</small></div>
-
-                  <span>{recommendations.length} matches</span>
-
-                </div>
-
-                <div className="similar-list">
-
-                  {recommendations.slice(0,6).map(song=>(
-
-                    <div className="similar-song" key={song.id}>
-
-                      <div><b>{song.title}</b><small>{song.artist||song.album||song.filename}</small></div>
-
-                      <button onClick={()=>playSong(song)}>Play</button>
-
-                    </div>
-
-                  ))}
-
-                </div>
-
-              </section>
-
-            );
-
-          })()}
-
           {visible.length>0&&(
             <div className="im-select-row-top">
               <button
@@ -5672,6 +5705,7 @@ const heading=folder==='global'?'Global Music'
             <VirtualSongList
               items={visible.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
               view={prefs.libraryView}
+              listKey={`${folder}|${sort}|${search.trim()}`}
               emptyContent={
                 <EmptyState
                   icon={<Music2 size={34}/>}
@@ -6029,7 +6063,8 @@ const heading=folder==='global'?'Global Music'
         )}
       </div>}
 
-      {current&&<nav
+      {current&&<div className="im-mini-dock"><nav
+        ref={miniPlayerRef}
         className={`im-mini-player ${playing?'is-playing':'is-idle'} ${miniDragY?'is-swiping':''}`}
         style={{
           ...(prefs.dynamicBgEnabled&&artPalette?{
@@ -6062,33 +6097,38 @@ const heading=folder==='global'?'Global Music'
           setMiniDragY(0);
         }}
       >
-        <span className="im-mini-handle" aria-hidden="true"/>
-        <div className={`im-mini-art ${playing?'is-playing':''}`}>
+        <span
+          className="im-mini-top-progress"
+          style={{'--mini-pct':`${duration>0?Math.min(100,(currentTime/duration)*100):0}%`}}
+          aria-hidden="true"
+        />
+        <button type="button" className="im-mini-handle" aria-label="Expand Now Playing" onClick={()=>setNowPlayingOpen(true)}/>
+        <div className={`im-mini-art ${playing?'is-playing':''}`} onClick={()=>setNowPlayingOpen(true)}>
           <TrackArtwork track={current} size={48} className="im-mini-art-img"/>
         </div>
-        <div className="im-mini-mid">
+        <div className="im-mini-mid" onClick={()=>setNowPlayingOpen(true)}>
           {(()=>{
             const meta=cleanTrackTitle(current.title||current.filename,current.artist||'');
-            const isLong=meta.title.length>26;
+            const isLong=meta.title.length>24;
             return (
               <>
                 {isLong
-                  ?<span className="im-marquee-wrap"><b className="im-marquee-track" title={meta.title}>{meta.title}</b></span>
+                  ?<span className="im-marquee-wrap im-marquee-left"><b className="im-marquee-track" title={meta.title}>{meta.title}</b></span>
                   :<b>{meta.title}</b>}
-                <small>{meta.artist||current.filename}</small>
+                <small>{meta.artist||cleanTrackTitle(current.filename||'').title||'Isai Mazhai'}</small>
               </>
             );
           })()}
         </div>
         <div className="im-mini-controls">
-          <button type="button" className="im-mini-btn" onClick={()=>playStep(-1)} title="Previous">
-            <SkipBack size={16}/>
+          <button type="button" className="im-mini-btn im-mini-prev" onClick={()=>playStep(-1)} title="Previous">
+            <SkipBack size={18}/>
           </button>
           <button type="button" className="im-mini-btn im-mini-play im-play-morph" onClick={togglePlayPause} title={playing?'Pause':'Play'}>
             {playing?<Pause size={18}/>:<Play size={18}/>}
           </button>
-          <button type="button" className="im-mini-btn" onClick={()=>playStep(1)} title="Next">
-            <SkipForward size={16}/>
+          <button type="button" className="im-mini-btn im-mini-next" onClick={()=>playStep(1)} title="Next">
+            <SkipForward size={18}/>
           </button>
         </div>
         <div className="im-mini-bar">
@@ -6101,36 +6141,33 @@ const heading=folder==='global'?'Global Music'
           </div>
           <span>{formatTime(duration)}</span>
         </div>
-        <div style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:8}}>
+        <div className="im-mini-actions">
           {getTrackSource(current)==='personal'&&(()=>{
             const curSong=songs.find(x=>x.id===current.id)||current;
             const liked=Boolean(curSong?.favorite);
             return (
               <button
                 type="button"
-                className={`im-mini-btn ${liked?'liked':''}`}
+                className={`im-mini-btn im-mini-heart im-heart-btn ${liked?'liked':''}`}
                 title={liked?'Remove from Favourites (L)':'Add to Favourites (L)'}
                 aria-label="Toggle favourite"
                 onClick={()=>toggleFav(curSong)}
               >
-                <Heart size={15} fill={liked?'currentColor':'none'}/>
+                <Heart size={18} fill={liked?'currentColor':'none'}/>
               </button>
             );
           })()}
-          <button type="button" className="im-mini-btn" title="Open Full-Screen Now Playing" onClick={()=>setNowPlayingOpen(true)}>
-            <Maximize2 size={15}/>
+          <button type="button" className="im-mini-btn im-mini-expand" title="Open Full-Screen Now Playing" onClick={()=>setNowPlayingOpen(true)}>
+            <Maximize2 size={18}/>
           </button>
-
-
-
-          <button type="button" className="im-mini-btn" title={muted?'Unmute (M)':'Mute (M)'} onClick={()=>setMuted(v=>!v)}>
-            {muted?<VolumeX size={15}/>:<Volume2 size={15}/>}
+          <button type="button" className="im-mini-btn im-mini-mute" title={muted?'Unmute (M)':'Mute (M)'} onClick={()=>setMuted(v=>!v)}>
+            {muted?<VolumeX size={18}/>:<Volume2 size={18}/>}
           </button>
-          <button type="button" className="im-mini-btn" title="Close player" onClick={()=>stopAllPlayback(true)}>
-            <X size={15}/>
+          <button type="button" className="im-mini-btn im-mini-close" title="Close player" onClick={()=>stopAllPlayback(true)}>
+            <X size={18}/>
           </button>
         </div>
-      </nav>}
+      </nav></div>}
 
     <Suspense fallback={null}>
       {commandOpen&&<CommandPalette

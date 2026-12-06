@@ -337,6 +337,65 @@ export function mountGlobalMotionInteractions() {
   let lastMagEl = null;
   let lastTiltEl = null;
   let activeRangeEl = null;
+  let tooltipTimer = 0;
+  let tooltipHost = null;
+  let tooltipEl = null;
+
+  const isTouchOnly = window.matchMedia?.('(hover: none)').matches;
+
+  const hideTooltip = () => {
+    clearTimeout(tooltipTimer);
+    tooltipTimer = 0;
+    tooltipHost = null;
+    if (tooltipEl) tooltipEl.classList.remove('is-visible');
+  };
+
+  const onPointerOver = (e) => {
+    if (isTouchOnly) return;
+    const host = e.target?.closest?.('[title], [data-im-title]');
+    if (!host) return;
+    const raw = host.getAttribute('title');
+    if (raw) {
+      host.setAttribute('data-im-title', raw);
+      host.removeAttribute('title');
+    }
+    const text = host.getAttribute('data-im-title');
+    if (!text) return;
+    if (tooltipHost === host) return;
+    hideTooltip();
+    tooltipHost = host;
+    tooltipTimer = setTimeout(() => {
+      if (!tooltipHost || !document.contains(tooltipHost)) return;
+      if (!tooltipEl) {
+        tooltipEl = document.createElement('div');
+        tooltipEl.id = 'im-tooltip';
+        tooltipEl.className = 'im-tooltip';
+        tooltipEl.setAttribute('role', 'tooltip');
+        document.body.appendChild(tooltipEl);
+      }
+      tooltipEl.textContent = text;
+      tooltipEl.classList.remove('is-below');
+      tooltipEl.classList.add('is-visible');
+      const r = tooltipHost.getBoundingClientRect();
+      const tr = tooltipEl.getBoundingClientRect();
+      const vw = window.innerWidth || 1200;
+      const left = Math.max(8 + tr.width / 2, Math.min(vw - 8 - tr.width / 2, r.left + r.width / 2));
+      let top = r.top - tr.height - 10;
+      if (top < 8) {
+        top = r.bottom + 10;
+        tooltipEl.classList.add('is-below');
+      }
+      tooltipEl.style.left = `${Math.round(left)}px`;
+      tooltipEl.style.top = `${Math.round(top)}px`;
+    }, 150);
+  };
+
+  const onPointerOut = (e) => {
+    if (!tooltipHost) return;
+    const next = e.relatedTarget;
+    if (next && tooltipHost.contains(next)) return;
+    hideTooltip();
+  };
 
   const clearMag = () => {
     if (lastMagEl) {
@@ -365,7 +424,7 @@ export function mountGlobalMotionInteractions() {
       return;
     }
     if (mode === 'off') return;
-    const btn = e.target?.closest?.('button.primary, button.im-np-play-btn, button.im-mini-play, button.im-hero-spot-play, button.im-header-pill, .im-nav-item');
+    const btn = e.target?.closest?.('button.primary, button.im-np-play-btn, button.im-mini-play, button.im-hero-spot-play, button.im-header-pill, .im-nav-item, .song');
     if (!btn || btn.disabled) return;
     const rect = btn.getBoundingClientRect();
     const x = Math.round(e.clientX - rect.left);
@@ -432,6 +491,7 @@ export function mountGlobalMotionInteractions() {
 
   let scrollRaf = 0;
   const onScroll = () => {
+    hideTooltip();
     if (scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
@@ -441,23 +501,30 @@ export function mountGlobalMotionInteractions() {
     });
   };
 
-  const onPointerLeaveDoc = () => { clearMag(); clearTilt(); };
+  const onPointerLeaveDoc = () => { clearMag(); clearTilt(); hideTooltip(); };
+  const onPointerDownHideTip = (e) => { hideTooltip(); onPointerDown(e); };
 
   onScroll();
-  document.addEventListener('pointerdown', onPointerDown, { passive: true });
+  document.addEventListener('pointerdown', onPointerDownHideTip, { passive: true });
   window.addEventListener('pointerup', onPointerUp, { passive: true });
   document.addEventListener('pointermove', onPointerMove, { passive: true });
+  document.addEventListener('pointerover', onPointerOver, { passive: true });
+  document.addEventListener('pointerout', onPointerOut, { passive: true });
   document.addEventListener('pointerleave', onPointerLeaveDoc, { passive: true });
   window.addEventListener('scroll', onScroll, { passive: true });
 
   return () => {
     if (moveRaf) cancelAnimationFrame(moveRaf);
     if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    hideTooltip();
+    if (tooltipEl) { tooltipEl.remove(); tooltipEl = null; }
     clearMag();
     clearTilt();
-    document.removeEventListener('pointerdown', onPointerDown);
+    document.removeEventListener('pointerdown', onPointerDownHideTip);
     window.removeEventListener('pointerup', onPointerUp);
     document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerover', onPointerOver);
+    document.removeEventListener('pointerout', onPointerOut);
     document.removeEventListener('pointerleave', onPointerLeaveDoc);
     window.removeEventListener('scroll', onScroll);
   };

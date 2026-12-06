@@ -7,6 +7,12 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
+  /* Layout Docking Variables */
+  --sidebar-w: 245px;
+  --nav-h: 0px;
+  --player-h: 0px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
   /* Core Surfaces — Monsoon Sunset (Plum-Black) */
   --bg: #0A0612;
   --surface: #120B20;

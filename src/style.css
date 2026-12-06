@@ -1009,61 +1009,6 @@ select:focus-visible, textarea:focus-visible {
 .settings-section .transition-controls{margin:0;justify-content:flex-start;flex-wrap:wrap}
 .settings-section .eq-panel{margin-top:4px}
 
-
-
-/* Similar Songs */
-.similar-panel{
-  margin:16px 0 18px;
-  padding:16px;
-  border:1px solid rgba(255,255,255,.10);
-  border-radius:14px;
-  background:#171923;
-  color:#f3f4f6;
-}
-.similar-heading{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-  margin-bottom:12px;
-}
-.similar-heading>div{display:flex;flex-direction:column;gap:4px}
-.similar-heading b{font-size:15px}
-.similar-heading small,.similar-song small{
-  color:#a4a8b5;
-  font-size:12px;
-}
-.similar-heading>span{color:#a4a8b5;font-size:12px}
-.similar-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.similar-song{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  min-width:0;
-  padding:10px 12px;
-  border-radius:10px;
-  background:#202330;
-}
-.similar-song>div{display:flex;flex-direction:column;gap:4px;min-width:0}
-.similar-song b,.similar-song small{
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.similar-song b{font-size:13px;color:#f5f5f7}
-.similar-song button{
-  flex-shrink:0;
-  border:1px solid rgba(255,255,255,.16);
-  border-radius:8px;
-  padding:6px 11px;
-  background:#303548;
-  color:#ffffff;
-  cursor:pointer;
-}
-.similar-song button:hover{background:#414962}
-@media(max-width:650px){
-  .similar-list{grid-template-columns:1fr}
-}
-
 /* Add Songs panel */
 .im-add-songs-nav{margin:8px 0 14px!important;border:1px solid rgba(125,150,255,.38)!important;background:rgba(95,122,230,.13)!important;color:#dae1fa!important;border-radius:11px!important}
 .im-add-songs-panel{margin:0 0 22px;padding:22px;background:#151722;border:1px solid #323748;border-radius:18px;color:#f4f0ff;max-width:760px}
@@ -1300,7 +1245,6 @@ button,a,input,select{touch-action:manipulation}
   .songinfo b,.songinfo small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .iconbtn{min-width:40px;min-height:40px}
   .song-actions{max-width:calc(100vw - 28px)}
-  .similar-list{grid-template-columns:1fr!important}
 
   /* player */
   .player-advanced{padding:10px 14px calc(10px + env(safe-area-inset-bottom))!important;gap:6px}
@@ -9939,4 +9883,639 @@ button.primary:hover {
 @keyframes imMarqueeScroll {
   0%, 14% { transform: translate3d(0, 0, 0); }
   84%, 100% { transform: translate3d(-42%, 0, 0); }
+}
+
+/* ==========================================================================
+   FINAL POLISH — PART 2: MEDIA PLAYER DOCKING, Z-INDEX & SAFE SPACING
+   ========================================================================== */
+
+@media (max-width: 860px) {
+  :root {
+    --sidebar-w: 0px;
+    --nav-h: 64px;
+  }
+}
+
+.layout.is-sidebar-collapsed {
+  --sidebar-w: 0px;
+}
+
+/* Strict z-index hierarchy: content < mini player < bottom nav < drawers/modals < toasts < Now Playing */
+.layout > .content { z-index: 1; }
+.im-mini-dock {
+  position: fixed;
+  bottom: 16px;
+  left: var(--sidebar-w, 245px);
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.im-mini-dock .im-mini-player {
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none;
+  pointer-events: auto;
+  width: min(960px, calc(100% - 48px)) !important;
+  margin: 0 auto !important;
+  padding: 12px 16px 12px 14px !important;
+  display: grid !important;
+  grid-template-columns: 48px minmax(120px, 1.35fr) auto minmax(150px, 1.4fr) auto !important;
+  align-items: center !important;
+  gap: 14px !important;
+  overflow: hidden;
+  border-radius: 20px;
+  animation: imMiniDockUp 0.36s var(--ease-spring) both;
+}
+
+@keyframes imMiniDockUp {
+  from { opacity: 0; transform: translate3d(0, 22px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.im-mini-handle {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  transform: translate3d(-50%, 0, 0);
+  cursor: pointer;
+}
+
+.im-mini-top-progress {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.im-mini-top-progress::after {
+  content: '';
+  display: block;
+  width: var(--mini-pct, 0%);
+  height: 100%;
+  background: var(--grad-primary);
+  transition: width 0.2s linear;
+}
+
+.im-mini-art {
+  width: 48px;
+  height: 48px;
+  cursor: pointer;
+}
+
+.im-mini-mid {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.im-mini-mid small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Marquee starting cleanly from LEFT edge (zero clipped leading chars) */
+.im-marquee-left {
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 88%, transparent 100%);
+}
+
+.im-mini-controls,
+.im-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.im-mini-btn {
+  min-width: 44px !important;
+  min-height: 44px !important;
+  width: 44px !important;
+  height: 44px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.im-mini-bar {
+  margin-top: 0 !important;
+  min-width: 0;
+}
+
+/* Shimmering fill on mini & slider tracks */
+.im-mini-player.is-playing .im-mini-seek-wrap input[type="range"] {
+  accent-color: var(--accent-2);
+}
+
+/* Bottom safe padding when player exists across ALL views */
+.app.has-mini-player .content,
+.app.has-mini-player .library,
+.app.has-mini-player .im-wrapped-page,
+.app.has-mini-player .im-online-list {
+  padding-bottom: calc(var(--player-h, 76px) + var(--nav-h, 0px) + var(--safe-bottom, 0px) + 24px) !important;
+}
+
+.im-mobile-nav { z-index: 75 !important; }
+.im-toast-stack { z-index: 9500 !important; }
+.im-np-backdrop { z-index: 9900 !important; }
+
+@media (max-width: 860px) {
+  .im-mini-dock {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px) + 8px);
+    justify-content: stretch;
+  }
+
+  .im-mini-dock .im-mini-player {
+    width: 100% !important;
+    padding: 10px 10px 8px !important;
+    grid-template-columns: 44px minmax(0, 1fr) auto !important;
+    gap: 10px !important;
+    border-radius: 16px;
+  }
+
+  .im-mini-top-progress {
+    display: block;
+  }
+
+  .im-mini-bar,
+  .im-mini-prev,
+  .im-mini-actions {
+    display: none !important;
+  }
+
+  .im-mini-art {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ==========================================================================
+   FINAL POLISH — PART 3: HERO 2-COL, MOBILE TOP BAR, SIDEBAR, TOOLTIPS & ROWS
+   ========================================================================== */
+
+/* 3.1 Home Hero 2-column Grid & Featured Spotlight Card containment */
+.im-home-hero.im-hero-parallax {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px) !important;
+  align-items: center !important;
+  gap: 32px !important;
+  padding: clamp(22px, 3vw, 34px) !important;
+}
+
+.im-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.im-home-hero-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  margin-top: 4px;
+}
+
+.im-home-hero .im-hero-spotlight {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  justify-self: end;
+}
+
+.im-hero-spot-meta b.im-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+@media (max-width: 900px) {
+  .im-home-hero.im-hero-parallax {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 20px !important;
+  }
+  .im-home-hero .im-hero-spotlight {
+    justify-self: stretch;
+  }
+}
+
+/* 3.2 Mobile Top Bar Hamburger Slot + Chip Strip Edge Fade */
+.im-mobile-menu-slot {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .im-menu-btn {
+    display: none !important;
+  }
+
+  #root header {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  .im-mobile-menu-slot {
+    display: inline-flex !important;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+  }
+
+  .im-mobile-menu-slot span {
+    display: block;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--text);
+  }
+
+  .im-feature-strip {
+    padding-inline: 12px !important;
+    scroll-padding-inline: 12px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+  }
+}
+
+/* 3.3 Sidebar clean slots, zero "Your ..." clipping, clipped glow & plain headers */
+aside.sidebar {
+  width: 245px;
+  padding: 20px 12px !important;
+}
+
+aside.sidebar .im-nav-item {
+  gap: 10px !important;
+  padding: 10px 12px !important;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+aside.sidebar .im-nav-item svg {
+  flex: 0 0 20px !important;
+}
+
+aside.sidebar .im-nav-item span {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+aside.sidebar .im-nav-count,
+aside.sidebar .im-side-eq {
+  flex: 0 0 auto !important;
+}
+
+aside.sidebar .im-nav-item.selected {
+  box-shadow: 0 4px 14px -2px color-mix(in srgb, var(--sec-b, #EC4899) 34%, transparent) !important;
+}
+
+aside.sidebar .sidehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 6px 6px !important;
+  padding: 0 4px;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+aside.sidebar .sidehead button,
+aside.sidebar .im-side-collapse {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 4px !important;
+}
+
+/* 3.4 Custom Themed Dark-Glass Tooltip (no white browser tooltip, hidden on touch) */
+.im-tooltip {
+  position: fixed;
+  z-index: 9800;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(18, 11, 32, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, 4px, 0) scale(0.95);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.im-tooltip.is-visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+.im-tooltip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 7px;
+  height: 7px;
+  background: rgba(18, 11, 32, 0.94);
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  transform: translate(-50%, -4px) rotate(45deg);
+}
+
+.im-tooltip.is-below::after {
+  top: auto;
+  bottom: 100%;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-strong);
+  transform: translate(-50%, 4px) rotate(45deg);
+}
+
+@media (hover: none) {
+  .im-tooltip {
+    display: none !important;
+  }
+}
+
+/* 3.5 Song rows aligned 4 columns (48px artwork | title/artist | tabular duration | actions) */
+.song.is-list-row {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) 56px auto !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+.song.is-list-row:has(.im-song-select) {
+  grid-template-columns: auto auto minmax(0, 1fr) 56px auto !important;
+}
+
+.im-song-duration {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.im-dur-skel {
+  display: inline-block;
+  width: 34px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.16), rgba(255,255,255,0.06));
+  background-size: 200% 100%;
+  animation: imDurSkel 1.2s linear infinite;
+}
+
+@keyframes imDurSkel {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ==========================================================================
+   FINAL POLISH — PART 4: SONG LIST, FLIP, CHECKBOX, QUEUE DRAG & GLOBAL MOTION
+   ========================================================================== */
+
+/* Keep 222+ songs fast while off-screen */
+.songlist.is-list .song,
+.songlist.is-grid .song {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
+.songlist.is-grid .song {
+  contain-intrinsic-size: auto 260px;
+}
+
+/* Song Row entrance stagger (first 14 rows, 35ms step) + IntersectionObserver scroll reveal */
+.song {
+  position: relative;
+  overflow: hidden;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.98);
+  transition: transform var(--dur-med) var(--ease-out-expo), opacity var(--dur-med) ease, box-shadow var(--dur-med) ease, background var(--dur-fast) ease;
+}
+
+.song.is-row-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.song.im-row-enter {
+  animation: imRowEnter 0.42s var(--ease-out-expo) calc(var(--stagger, 0) * 35ms) both;
+}
+
+@keyframes imRowEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.98);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.song.is-flip-added {
+  animation: imFlipGrowIn 0.34s var(--ease-spring) both;
+}
+
+@keyframes imFlipGrowIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Row hover: lift 2px + moving sheen L->R + artwork zoom 1.06 + staggered actions */
+.song.is-list-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.08) 50%, transparent 70%);
+  transform: translate3d(-110%, 0, 0);
+  transition: transform 0.6s var(--ease-out-expo);
+}
+
+.song.is-list-row:hover::before {
+  transform: translate3d(110%, 0, 0);
+}
+
+.song.is-list-row:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.song:active {
+  transform: scale(0.98) !important;
+}
+
+.song .im-lib-art {
+  transition: transform var(--dur-med) var(--ease-out-expo), box-shadow var(--dur-med) ease;
+}
+
+.song:hover .im-lib-art {
+  transform: scale(1.06);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--sec-b, #EC4899) 42%, transparent);
+}
+
+.song .im-song-row-btns > button {
+  transition: transform 0.28s var(--ease-spring), opacity 0.2s ease, background 0.16s ease;
+}
+
+.song.is-list-row:hover .im-song-row-btns > button:nth-child(1) { transition-delay: 0ms; }
+.song.is-list-row:hover .im-song-row-btns > button:nth-child(2) { transition-delay: 35ms; }
+.song.is-list-row:hover .im-song-row-btns > button:nth-child(3) { transition-delay: 70ms; }
+
+/* Active playing row: bass pulse artwork + soft pulsing PLAYING chip */
+.song.is-actively-playing .im-lib-art {
+  animation: imArtBassPulse 1.4s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes imArtBassPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.03); }
+}
+
+.song.is-actively-playing .im-playing-pill {
+  animation: imPlayingChipPulse 2s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes imPlayingChipPulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sec-b, #EC4899) 35%, transparent); }
+  to { box-shadow: 0 0 12px 2px color-mix(in srgb, var(--sec-b, #EC4899) 55%, transparent); }
+}
+
+/* Select-mode checkbox animated check draw */
+.im-song-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-spring);
+}
+
+.im-song-select:checked {
+  background: var(--grad-pill);
+  border-color: transparent;
+  transform: scale(1.08);
+}
+
+.im-song-select:checked::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg) translate(-1px, -1px);
+  animation: imCheckDraw 0.22s var(--ease-spring) both;
+}
+
+@keyframes imCheckDraw {
+  from { opacity: 0; transform: rotate(42deg) scale(0.3); }
+  to { opacity: 1; transform: rotate(42deg) scale(1); }
+}
+
+/* Queue drag-to-reorder: lifted card with shadow + slight tilt + smooth drop gap */
+.im-queue-row {
+  transition: transform 0.26s var(--ease-spring), box-shadow 0.24s ease, margin 0.22s ease;
+}
+
+.im-queue-row.is-dragging {
+  opacity: 0.92;
+  transform: scale(1.02) rotate(1.5deg);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+  z-index: 4;
+}
+
+.im-queue-row.is-drag-over {
+  margin-top: 22px;
+  border-top: 2px solid var(--accent-2);
+  background: rgba(236, 72, 153, 0.12);
+}
+
+/* Sidebar folder / playlist stagger fan-in when opened */
+.im-fan-row {
+  animation: imFanRowIn 0.28s var(--ease-out-expo) calc(var(--fan-i, 0) * 24ms) both;
+}
+
+@keyframes imFanRowIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Section underline draw-in */
+.im-home-section.is-in-view .im-section-head h2::after {
+  transform-origin: left center;
+  animation: imUnderlineDraw 0.55s var(--ease-out-expo) both;
+}
+
+@keyframes imUnderlineDraw {
+  from { transform: scaleX(0); opacity: 0.3; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+/* Balanced vs Extreme tier tuning & mobile overrides */
+html[data-motion="balanced"] .song.is-list-row::before,
+html[data-motion="balanced"] .im-home-card::before {
+  display: none;
+}
+
+html[data-motion="off"] .song {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
 }

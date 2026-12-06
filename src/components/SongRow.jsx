@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check, Heart, MoreHorizontal, Pause, Pencil, Play, RotateCcw, Trash, X
 } from 'lucide-react';
 import { TrackArtwork, formatDuration, formatShortDate } from '../UiKit.jsx';
 import { cleanTrackTitle } from '../utils/metadata.js';
+import { useMotion } from '../utils/motion.js';
 import { EqualizerBars } from './Primitives.jsx';
 
 export function SongRow({
@@ -46,13 +47,14 @@ export function SongRow({
     }
   }, [isEditingInline, song.id, song.title, song.artist, song.album]);
 
-  const staggerIdx = Math.min(index, 11);
-  const metaArtist = cleaned.artist || song.filename;
+  const staggerIdx = index < 14 ? index : -1;
+  const metaArtist = cleaned.artist || cleanTrackTitle(song.filename || '').title || 'Personal Library';
 
   return (
     <div
-      className={`song im-stagger-item ${view === 'grid' ? 'is-grid-card' : 'is-list-row'} ${isActive ? 'active is-playing-row' : ''}`}
-      style={{ '--stagger': staggerIdx }}
+      data-song-id={song.id}
+      className={`song ${staggerIdx >= 0 ? 'im-row-enter' : ''} ${view === 'grid' ? 'is-grid-card' : 'is-list-row'} ${isActive ? 'active is-playing-row' : ''} ${isActive && isPlaying ? 'is-actively-playing' : ''}`}
+      style={staggerIdx >= 0 ? { '--stagger': staggerIdx } : undefined}
       onContextMenu={(e) => onOpenContextMenu?.(e, song)}
       onPointerDown={(e) => onLongPressStart?.(e, song)}
       onPointerUp={onLongPressCancel}
@@ -137,14 +139,15 @@ export function SongRow({
                 {folderName || 'Unfiled'}
               </span>
             )}
+            {view === 'list' && song.created_at ? ` \u00b7 ${formatShortDate(song.created_at)}` : ''}
           </small>
-          {view === 'list' && (
-            <span className="im-song-meta-extra">
-              {song.duration > 0 ? formatDuration(song.duration) : '--:--'}
-              {song.created_at ? ` \u00b7 ${formatShortDate(song.created_at)}` : ''}
-            </span>
-          )}
         </div>
+      )}
+
+      {view === 'list' && !isEditingInline && (
+        <span className="im-song-duration">
+          {song.duration > 0 ? formatDuration(song.duration) : <span className="im-dur-skel" aria-label="Loading duration" />}
+        </span>
       )}
 
       {isTrash ? (
@@ -206,13 +209,119 @@ export function SongRow({
 export function VirtualSongList({
   items = [],
   view = 'list',
+  listKey = '',
   renderItem,
   emptyContent = null
 }) {
   const containerRef = useRef(null);
+  const motion = useMotion();
+  const prevRectsRef = useRef(new Map());
+  const seenIdsRef = useRef(new Set());
+  const prevOrderSigRef = useRef('');
+  const [waveEpoch, setWaveEpoch] = useState(0);
   const [range, setRange] = useState({ start: 0, end: 60, padTop: 0, padBottom: 0 });
   const total = items.length;
   const shouldWindow = total > 60;
+
+  // Re-trigger staggered wave ONLY on sort/filter/folder change (not play ticks)
+  useEffect(() => {
+    setWaveEpoch((e) => e + 1);
+  }, [listKey]);
+
+  // Measure positions cleanly prior to FLIP
+  const orderSig = `${view}|${listKey}|${items.slice(0, 40).map((i) => i.id).join(',')}`;
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container || motion.isOff || prevOrderSigRef.current === orderSig) {
+      prevOrderSigRef.current = orderSig;
+      if (container) {
+        const nextMap = new Map();
+        container.querySelectorAll('.song[data-song-id]').forEach((el) => {
+          nextMap.set(el.getAttribute('data-song-id'), el.getBoundingClientRect());
+        });
+        prevRectsRef.current = nextMap;
+      }
+      return;
+    }
+
+    const oldRects = prevRectsRef.current;
+    const oldIds = seenIdsRef.current;
+    const nodes = Array.from(container.querySelectorAll('.song[data-song-id]'));
+    const nextRects = new Map();
+    const nextIds = new Set();
+    const toAnimate = [];
+
+    for (const el of nodes) {
+      const id = el.getAttribute('data-song-id');
+      const nr = el.getBoundingClientRect();
+      nextRects.set(id, nr);
+      nextIds.add(id);
+      const pr = oldRects.get(id);
+      if (pr) {
+        const dx = pr.left - nr.left;
+        const dy = pr.top - nr.top;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          toAnimate.push({ el, dx, dy });
+        }
+      } else if (oldIds.size > 0) {
+        el.classList.add('is-flip-added');
+      }
+    }
+
+    if (toAnimate.length) {
+      toAnimate.forEach(({ el, dx, dy }) => {
+        el.style.transition = 'none';
+        el.style.transform = `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)`;
+        el.style.willChange = 'transform';
+      });
+      void container.offsetHeight;
+      toAnimate.forEach(({ el }) => {
+        el.style.transition = 'transform 320ms var(--ease-out-expo)';
+        el.style.transform = 'translate3d(0, 0, 0)';
+      });
+      const cleanupId = setTimeout(() => {
+        toAnimate.forEach(({ el }) => {
+          el.style.transition = '';
+          el.style.transform = '';
+          el.style.willChange = '';
+        });
+      }, 350);
+      prevRectsRef.current = nextRects;
+      seenIdsRef.current = nextIds;
+      prevOrderSigRef.current = orderSig;
+      return () => clearTimeout(cleanupId);
+    }
+
+    prevRectsRef.current = nextRects;
+    seenIdsRef.current = nextIds;
+    prevOrderSigRef.current = orderSig;
+  }, [orderSig, motion.isOff]);
+
+  // Single IntersectionObserver scroll-reveal (once per mounted item)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const nodes = container.querySelectorAll('.song[data-song-id]:not(.is-row-visible)');
+    if (!nodes.length) return;
+    if (motion.isOff || typeof IntersectionObserver !== 'function') {
+      nodes.forEach((n) => n.classList.add('is-row-visible'));
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-row-visible');
+          io.unobserve(entry.target);
+        }
+      }
+    }, { rootMargin: '40px 0px', threshold: 0.02 });
+    nodes.forEach((n) => {
+      const r = n.getBoundingClientRect();
+      if (r.top < (window.innerHeight || 800) + 40) n.classList.add('is-row-visible');
+      else io.observe(n);
+    });
+    return () => io.disconnect();
+  }, [orderSig, range.start, range.end, motion.isOff]);
 
   useEffect(() => {
     if (!shouldWindow) return;
@@ -276,6 +385,7 @@ export function VirtualSongList({
   return (
     <div
       ref={containerRef}
+      key={`wave-${waveEpoch}`}
       className={`songlist ${view === 'grid' ? 'is-grid' : 'is-list'} ${shouldWindow ? 'is-virtualized' : ''}`}
       style={shouldWindow ? { paddingTop: range.padTop, paddingBottom: range.padBottom } : undefined}
     >

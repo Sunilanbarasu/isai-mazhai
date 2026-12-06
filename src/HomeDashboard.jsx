@@ -415,7 +415,7 @@ export default function HomeDashboard({
           dropCount={motion.isExtreme ? 22 : 16}
           glintCount={motion.isExtreme ? 16 : 8}
         />
-        <div className="im-hero-content">
+        <div className="im-hero-left im-hero-content">
           <p className="eyebrow">ISAI MAZHAI &middot; PERSONAL CLOUD</p>
           <h1>{getGreeting()}, {userName}</h1>
           <div className="im-home-stats-pills">
@@ -424,24 +424,24 @@ export default function HomeDashboard({
             <span><CountUpNumber value={folders.length} /> folders</span>
             <span><CountUpNumber value={totalPlays} /> plays</span>
           </div>
-        </div>
-        <div className="im-home-hero-actions im-hero-content">
-          <button type="button" className="primary" onClick={onOpenAddSongs}>
-            <Upload size={16} /> Upload Music
-          </button>
-          <button type="button" onClick={onOpenSearch}>
-            <Search size={16} /> Global Search
-          </button>
-          <button type="button" onClick={onOpenOnlineMusic}>
-            <Compass size={16} /> Online Music
-          </button>
+          <div className="im-home-hero-actions">
+            <button type="button" className="primary" onClick={onOpenAddSongs}>
+              <Upload size={16} /> Upload Music
+            </button>
+            <button type="button" onClick={onOpenSearch}>
+              <Search size={16} /> Global Search
+            </button>
+            <button type="button" onClick={onOpenOnlineMusic}>
+              <Compass size={16} /> Online Music
+            </button>
+          </div>
         </div>
         {spotlightTrack && spotlightClean && (
           <div className="im-hero-spotlight im-hero-content">
             <TrackArtwork track={{ ...spotlightTrack, title: spotlightClean.title }} size={56} />
             <div className="im-hero-spot-meta">
               <small>FEATURED SPOTLIGHT</small>
-              <b>{spotlightClean.title}</b>
+              <b className="im-clamp-2" title={spotlightClean.title}>{spotlightClean.title}</b>
               <span>{spotlightClean.artist || 'Isai Mazhai'}</span>
             </div>
             <button
