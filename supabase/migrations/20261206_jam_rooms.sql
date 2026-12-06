@@ -77,7 +77,7 @@ declare v_id uuid; v_code text;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
   if length(trim(coalesce(p_name,'')))=0 or length(coalesce(p_password_hash,''))<32 then raise exception 'Room name and password are required'; end if;
-  v_code:=upper(substr(encode(gen_random_bytes(8),'hex'),1,8));
+  v_code:=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
   insert into public.jam_rooms(room_code,name,password_hash,created_by)
   values(v_code,trim(p_name),p_password_hash,auth.uid()) returning jam_rooms.id into v_id;
   insert into public.jam_room_members(room_id,user_id,role) values(v_id,auth.uid(),'host');
