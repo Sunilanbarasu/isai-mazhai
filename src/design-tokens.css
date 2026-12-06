@@ -29,9 +29,9 @@
 
   /* Typography */
   --text: #F5F0FF;
-  --text-muted: #A99BC9;
-  --muted: #A99BC9;
-  --text-faint: #78699A;
+  --text-muted: #B6A9D6;
+  --muted: #B6A9D6;
+  --text-faint: #988AB8;
   --font-sans: 'DM Sans', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Type Scale */
@@ -58,10 +58,10 @@
   --accent-3: #F59E0B;
   --accent-4: #14B8A6;
   --accent-5: #38BDF8;
-  --grad-primary: linear-gradient(135deg, #8B5CF6 0%, #EC4899 55%, #F59E0B 100%);
-  --grad-cool: linear-gradient(135deg, #14B8A6 0%, #38BDF8 55%, #8B5CF6 100%);
-  /* WCAG AA >= 4.5:1 gradient for white text pills/buttons */
-  --grad-pill: linear-gradient(135deg, #6D28D9 0%, #BE185D 60%, #B45309 100%);
+  --grad-primary: linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%);
+  --grad-cool: linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%);
+  /* WCAG AA >= 4.5:1 gradient for white text pills/buttons (violet->magenta, no orange) */
+  --grad-pill: linear-gradient(135deg, #6D28D9 0%, #BE185D 100%);
 
   --accent: var(--accent-1);
   --accent-gradient: var(--grad-primary);
@@ -192,8 +192,8 @@
   --sec-a-aa: #6D28D9; --sec-b-aa: #BE185D;
 }
 [data-section="search"] {
-  --sec-a: #38BDF8; --sec-b: #14B8A6;
-  --sec-a-aa: #0369A1; --sec-b-aa: #0F766E;
+  --sec-a: #8B5CF6; --sec-b: #38BDF8;
+  --sec-a-aa: #6D28D9; --sec-b-aa: #0284C7;
 }
 [data-section="library"] {
   --sec-a: #8B5CF6; --sec-b: #38BDF8;

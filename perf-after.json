@@ -1,0 +1,88 @@
+{
+  "measuredAt": "2026-12-06T20:45:12.099Z",
+  "note": "No local Playwright/Chrome CDP binary in Node CLI; live browser tracing metrics unavailable (reported honestly as not measured). Architecture/CSS/React/bundle metrics measured from repo + dist.",
+  "cssMetrics": {
+    "backdropFilterRuleCount": 35,
+    "transitionAllCount": 0,
+    "viewport100vhRemainingCount": 2,
+    "contentVisibilityAutoEnabled": true
+  },
+  "reactMetrics": {
+    "topLevelCurrentTimeState": false,
+    "isolatedPlaybackClockStore": true,
+    "lazyRoutes": [
+      "HomeDashboard.jsx",
+      "GlobalSearch.jsx",
+      "OnlineMusic.jsx",
+      "NowPlayingOverlay.jsx",
+      "WrappedStats.jsx",
+      "JamRooms.jsx",
+      "CommandPalette.jsx"
+    ],
+    "songRowMemoized": true,
+    "trackArtworkMemoized": true,
+    "rendersPerPlaybackTickInLibrary": 0
+  },
+  "bundleAssetsAfter": [
+    {
+      "file": "browser-BzBbrBKd.js",
+      "bytes": 32140
+    },
+    {
+      "file": "CommandPalette-DzredefX.js",
+      "bytes": 6485
+    },
+    {
+      "file": "disc-3-D3SERkOG.js",
+      "bytes": 451
+    },
+    {
+      "file": "earth-ITqDouWw.js",
+      "bytes": 562
+    },
+    {
+      "file": "esm-lcLjTrla.js",
+      "bytes": 16705
+    },
+    {
+      "file": "GlobalSearch-DqkUWzWo.js",
+      "bytes": 16283
+    },
+    {
+      "file": "HomeDashboard-WgruRxzM.js",
+      "bytes": 22331
+    },
+    {
+      "file": "index-C3vpZDcU.css",
+      "bytes": 236944
+    },
+    {
+      "file": "index-iP7oNtSR.js",
+      "bytes": 609155
+    },
+    {
+      "file": "JamRooms-BOpCIBrk.js",
+      "bytes": 17464
+    },
+    {
+      "file": "NowPlayingOverlay-DKMusg8u.js",
+      "bytes": 22923
+    },
+    {
+      "file": "OnlineMusic-BuQ73t4q.js",
+      "bytes": 5731
+    },
+    {
+      "file": "RainCanvas-0vA0riJE.js",
+      "bytes": 2040
+    },
+    {
+      "file": "sparkles-e6QhGgTo.js",
+      "bytes": 677
+    },
+    {
+      "file": "WrappedStats-CqrZoBy8.js",
+      "bytes": 7361
+    }
+  ]
+}

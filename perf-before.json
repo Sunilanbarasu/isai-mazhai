@@ -1,0 +1,48 @@
+{
+  "measuredAt": "2026-12-06T20:34:05.806Z",
+  "note": "No local Playwright/Chrome CDP binary in Node CLI; baseline CSS/React/bundle audit recorded from repo + dist.",
+  "cssMetrics": {
+    "backdropFilterCount": 29,
+    "transitionAllCount": 1,
+    "viewport100vhCount": 5,
+    "willChangeCount": 4
+  },
+  "reactMetrics": {
+    "topLevelCurrentTimeState": true,
+    "eagerImports": [
+      "HomeDashboard.jsx",
+      "GlobalSearch.jsx"
+    ],
+    "songRowMemoized": false
+  },
+  "bundleAssetsBefore": [
+    {
+      "file": "CommandPalette-CUqXiJNj.js",
+      "bytes": 6263
+    },
+    {
+      "file": "index-CeW9atBC.css",
+      "bytes": 230186
+    },
+    {
+      "file": "index-D15lIRNP.js",
+      "bytes": 665964
+    },
+    {
+      "file": "JamRooms-DNR4x8pu.js",
+      "bytes": 17428
+    },
+    {
+      "file": "NowPlayingOverlay-BFdwY4vu.js",
+      "bytes": 22849
+    },
+    {
+      "file": "OnlineMusic-YenGZs8p.js",
+      "bytes": 14174
+    },
+    {
+      "file": "WrappedStats-B8aZSS6h.js",
+      "bytes": 7286
+    }
+  ]
+}

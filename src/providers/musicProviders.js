@@ -135,6 +135,25 @@ export async function resolveSpotifyInput(input) {
   };
 }
 
+const loggedProviderNotes = new Set();
+function logProviderSetupNote(providerKey, message) {
+  if (!message || loggedProviderNotes.has(providerKey)) return;
+  loggedProviderNotes.add(providerKey);
+  console.info(`[Providers] ${providerKey}: ${message}`);
+}
+
+function preferHqYouTubeThumb(url = '', videoId = '') {
+  const raw = String(url || '').trim();
+  if (raw && /\/(?:hqdefault|sddefault|maxresdefault)\./i.test(raw)) return raw;
+  if (raw && /\/(?:default|mqdefault)\./i.test(raw)) {
+    return raw.replace(/\/(?:default|mqdefault)\./i, '/hqdefault.');
+  }
+  if (videoId && /^[a-zA-Z0-9_-]{8,15}$/.test(videoId)) {
+    return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  }
+  return raw;
+}
+
 export async function searchYouTubeProvider({ query, language = 'all', type = 'video', supabase }) {
   const term = applyLanguageTerm(query, language);
   if (!term) return { items: [], playlists: [], status: 'empty' };
@@ -164,7 +183,7 @@ export async function searchYouTubeProvider({ query, language = 'all', type = 'v
             title: decodeHtmlEntities(p.title) || 'Untitled playlist',
             artist: decodeHtmlEntities(p.channelTitle) || 'YouTube',
             album: 'YouTube Playlist',
-            artwork: p.thumbnail || '',
+            artwork: preferHqYouTubeThumb(p.thumbnail || ''),
             duration: 0,
             language: detectLanguageLabel(`${p.title} ${p.channelTitle}`, language),
             availability: 'Official YouTube Playlist Embed'
@@ -184,7 +203,7 @@ export async function searchYouTubeProvider({ query, language = 'all', type = 'v
               title: decodeHtmlEntities(v.title) || 'Untitled video',
               artist: decodeHtmlEntities(v.channelTitle) || 'YouTube',
               album: null,
-              artwork: v.thumbnail || '',
+              artwork: preferHqYouTubeThumb(v.thumbnail || '', v.videoId),
               duration: Number(v.durationSeconds) || 0,
               language: detectLanguageLabel(`${v.title} ${v.channelTitle}`, language),
               availability: 'Full Track (Official YouTube Embed)'
@@ -232,7 +251,7 @@ export async function searchYouTubeProvider({ query, language = 'all', type = 'v
           title: decodeHtmlEntities(it.snippet?.title) || 'Untitled playlist',
           artist: decodeHtmlEntities(it.snippet?.channelTitle) || 'YouTube',
           album: 'YouTube Playlist',
-          artwork: it.snippet?.thumbnails?.high?.url || it.snippet?.thumbnails?.medium?.url || '',
+          artwork: preferHqYouTubeThumb(it.snippet?.thumbnails?.high?.url || it.snippet?.thumbnails?.medium?.url || ''),
           duration: 0,
           language: detectLanguageLabel(`${it.snippet?.title} ${it.snippet?.channelTitle}`, language),
           availability: 'Official YouTube Playlist Embed'
@@ -253,7 +272,7 @@ export async function searchYouTubeProvider({ query, language = 'all', type = 'v
         title: decodeHtmlEntities(it.snippet?.title) || 'Untitled video',
         artist: decodeHtmlEntities(it.snippet?.channelTitle) || 'YouTube',
         album: null,
-        artwork: it.snippet?.thumbnails?.high?.url || it.snippet?.thumbnails?.medium?.url || '',
+        artwork: preferHqYouTubeThumb(it.snippet?.thumbnails?.high?.url || it.snippet?.thumbnails?.medium?.url || '', it.id.videoId),
         duration: 0,
         language: detectLanguageLabel(`${it.snippet?.title} ${it.snippet?.channelTitle}`, language),
         availability: 'Full Track (Official YouTube Embed)'
@@ -261,11 +280,12 @@ export async function searchYouTubeProvider({ query, language = 'all', type = 'v
     return { items, playlists: [], status: 'ok' };
   }
 
+  logProviderSetupNote('YouTube', 'Requires VITE_YOUTUBE_API_KEY in .env.local or deployed youtube-search Supabase Edge Function.');
   return {
     items: [],
     playlists: [],
-    status: 'missing_key',
-    warning: 'YouTube search requires either VITE_YOUTUBE_API_KEY in .env.local or a signed-in Supabase Edge Function (youtube-search).'
+    status: 'setup_needed',
+    setupNeeded: true
   };
 }
 
@@ -308,10 +328,11 @@ export async function searchSpotifyProvider({ query, language = 'all', supabase 
     }
   }
 
+  logProviderSetupNote('Spotify', 'Catalog search needs the spotify-search Edge Function; direct Spotify links still embed cleanly.');
   return {
     items: [],
-    status: 'missing_key',
-    warning: 'Spotify catalog search needs a secure backend Edge Function (spotify-search). Paste any open.spotify.com track/album link to play it directly in Official Spotify Embed.'
+    status: 'setup_needed',
+    setupNeeded: true
   };
 }
 
@@ -361,10 +382,11 @@ export async function searchAudiusProvider({ query, language = 'all' }) {
 export async function searchJamendoProvider({ query, language = 'all' }) {
   const clientId = (import.meta.env.VITE_JAMENDO_CLIENT_ID || '').trim();
   if (!clientId) {
+    logProviderSetupNote('Jamendo', 'Requires VITE_JAMENDO_CLIENT_ID in .env.local.');
     return {
       items: [],
-      status: 'missing_key',
-      warning: 'Jamendo search requires VITE_JAMENDO_CLIENT_ID in .env.local.'
+      status: 'setup_needed',
+      setupNeeded: true
     };
   }
   const term = applyLanguageTerm(query, language);
@@ -536,8 +558,14 @@ export async function searchAllProviders({
       if (Array.isArray(val.items) && val.items.length) {
         combined.push(...val.items);
       }
-      if (val.warning) {
-        warnings.push({ provider: meta?.label || key, status: val.status, message: val.warning });
+      if (val.setupNeeded || val.status === 'setup_needed' || val.status === 'missing_key') {
+        warnings.push({
+          provider: meta?.label || key,
+          status: 'setup_needed',
+          message: 'setup needed'
+        });
+      } else if (val.warning) {
+        console.warn(`[Providers] ${key}: ${val.warning}`);
       }
     } else {
       console.warn(`[Providers] ${key} failed:`, entry.reason);

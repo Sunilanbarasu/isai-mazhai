@@ -10,6 +10,7 @@ import {
 } from './utils/metadata.js';
 import RainCanvas from './components/RainCanvas.jsx';
 import { clampParticleCount, registerCanvasTask, useMotion } from './utils/motion.js';
+import { usePlaybackTime } from './utils/playbackClock.js';
 
 export default function NowPlayingOverlay({
   open,
@@ -20,7 +21,6 @@ export default function NowPlayingOverlay({
   palette,
   dynamicBgEnabled,
   playing,
-  currentTime,
   duration,
   bufferedPercent = 0,
   volume,
@@ -66,6 +66,7 @@ export default function NowPlayingOverlay({
   const particleCanvasRef = useRef(null);
   const audioLevelRef = useRef(0.15);
   const motion = useMotion();
+  const currentTime = usePlaybackTime(open);
 
   useEffect(() => {
     if (open) {

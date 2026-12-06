@@ -1,8 +1,6 @@
 import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
-import { Unzip, UnzipInflate } from 'fflate';
-import { QRCodeSVG } from 'qrcode.react';
 import {
   Cloud, CloudUpload, Heart, LogOut, Music2, Pause, Play, Plus,
   Search, SkipBack, SkipForward, Trash2, Upload, X, Pencil,
@@ -18,15 +16,13 @@ import './style.css';
 import {
   ACCENT_PRESETS, DEFAULT_PREFS, loadStoredPrefs, saveStoredPrefs,
   extractArtworkPalette, getFallbackPalette, SkeletonRows, EmptyState,
-  BrandLogo, TrackArtwork, formatDuration, formatShortDate
+  BrandLogo, TrackArtwork, LazyErrorBoundary, formatDuration, formatShortDate
 } from './UiKit.jsx';
-import HomeDashboard from './HomeDashboard.jsx';
-import GlobalSearch from './GlobalSearch.jsx';
 import { SongRow, VirtualSongList } from './components/SongRow.jsx';
 import { EqualizerBars } from './components/Primitives.jsx';
 import {
   cleanTrackTitle, extractId3FromFile, cacheLocalTrackArtwork, loadLocalArtworkUrlMap,
-  getCachedTrackArtwork, lookupItunesCover
+  getCachedTrackArtwork, lookupItunesCover, formatDisplayName
 } from './utils/metadata.js';
 import {
   setMotionHubMode, setFpsDowngradeHandler, isLowSpecDevice,
@@ -34,7 +30,38 @@ import {
   navigateWithTransition, observeScrollReveals,
   prefersReducedMotion, getDefaultMotionIntensity
 } from './utils/motion.js';
+import { publishPlaybackTime, getPlaybackTime, usePlaybackTime } from './utils/playbackClock.js';
 import { resolveArchivePlaybackUrl } from './providers/musicProviders.js';
+
+function MiniPlayerProgress({ duration, playing, isOffMotion, onSeek }) {
+  const time = usePlaybackTime(true);
+  const ratio = duration > 0 ? Math.min(1, Math.max(0, time / duration)) : 0;
+  return (
+    <>
+      <span
+        className="im-mini-top-progress"
+        style={{ '--mini-scale': ratio }}
+        aria-hidden="true"
+      />
+      <div className="im-mini-bar">
+        <span>{formatTime(time)}</span>
+        <div className="im-mini-seek-wrap">
+          {playing && !isOffMotion && <EqualizerBars playing={playing} size="sm" className="im-mini-wave" />}
+          <input
+            aria-label="Seek song"
+            type="range"
+            min="0"
+            max={duration || 0}
+            step="0.1"
+            value={Math.min(time, duration || 0)}
+            onChange={(e) => onSeek(Number(e.target.value))}
+          />
+        </div>
+        <span>{formatTime(duration)}</span>
+      </div>
+    </>
+  );
+}
 
 function LaunchSplash({open,onSkip}){
   if(!open)return null;
@@ -54,11 +81,16 @@ function LaunchSplash({open,onSkip}){
   );
 }
 
+const HomeDashboard = lazy(() => import('./HomeDashboard.jsx'));
+const GlobalSearch = lazy(() => import('./GlobalSearch.jsx'));
 const JamRooms = lazy(() => import('./JamRooms.jsx'));
 const OnlineMusic = lazy(() => import('./OnlineMusic.jsx'));
 const NowPlayingOverlay = lazy(() => import('./NowPlayingOverlay.jsx'));
 const CommandPalette = lazy(() => import('./components/CommandPalette.jsx'));
 const WrappedStats = lazy(() => import('./components/WrappedStats.jsx'));
+const QRCodeSVG = lazy(() => import('qrcode.react').then(m => ({ default: m.QRCodeSVG })));
+
+const preloadChunk = (loader) => { try { loader(); } catch {} };
 
 const env = import.meta.env;
 const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -525,8 +557,6 @@ function App(){
 
   const [repeatMode,setRepeatMode]=useState('off');
 
-  const [currentTime,setCurrentTime]=useState(0);
-
   const [duration,setDuration]=useState(0);
 
   const [volume,setVolume]=useState(0.8);
@@ -977,17 +1007,57 @@ function App(){
   },[activePage,folder,onlineMusicOpen,session?.user?.id,prefs.sidebarCollapsed]);
 
   useEffect(()=>{
-    setFpsDowngradeHandler(fps=>{
+    setFpsDowngradeHandler((fps,nextTier='balanced')=>{
       if(motionDowngradedRef.current||prefs.motionOverride)return;
       motionDowngradedRef.current=true;
       setReducedReason('low-power');
       setReducedBannerDismissed(false);
-      setMotionHubMode('balanced',false);
-      updatePref('motionIntensity','balanced');
-      addToast({message:`Motion switched to Balanced (${fps} fps detected).`,variant:'info'});
+      setMotionHubMode(nextTier,false);
+      updatePref('motionIntensity',nextTier);
+      addToast({message:`Motion switched to ${nextTier==='smooth'?'Smooth':'Balanced'} (${fps} fps detected).`,variant:'info'});
     });
     return ()=>setFpsDowngradeHandler(null);
   },[prefs.motionOverride]);
+
+  useEffect(()=>{
+    if(typeof window==='undefined')return;
+    const vv=window.visualViewport;
+    if(!vv)return;
+    const checkKb=()=>{
+      const kbOpen=(window.innerHeight-vv.height)>140;
+      document.body.classList.toggle('kb-open',kbOpen);
+    };
+    vv.addEventListener('resize',checkKb);
+    return ()=>{
+      vv.removeEventListener('resize',checkKb);
+      document.body.classList.remove('kb-open');
+    };
+  },[]);
+
+  useEffect(()=>{
+    if(typeof document==='undefined')return;
+    const anyModal=Boolean(onlineMusicOpen||jamOpen||settingsOpen||addSongsOpen||nowPlayingOpen||dialog||eqOpen);
+    document.body.classList.toggle('im-modal-open',anyModal);
+    document.body.classList.toggle('im-np-open',Boolean(nowPlayingOpen));
+    return ()=>{
+      document.body.classList.remove('im-modal-open');
+      document.body.classList.remove('im-np-open');
+    };
+  },[onlineMusicOpen,jamOpen,settingsOpen,addSongsOpen,nowPlayingOpen,dialog,eqOpen]);
+
+  useEffect(()=>{
+    if(!session||typeof window==='undefined')return;
+    const warm=()=>{
+      preloadChunk(()=>import('./GlobalSearch.jsx'));
+      preloadChunk(()=>import('./NowPlayingOverlay.jsx'));
+    };
+    if(typeof window.requestIdleCallback==='function'){
+      const id=window.requestIdleCallback(warm,{timeout:2000});
+      return ()=>window.cancelIdleCallback?.(id);
+    }
+    const tid=setTimeout(warm,1200);
+    return ()=>clearTimeout(tid);
+  },[Boolean(session)]);
 
   useEffect(()=>{
     let active=true;
@@ -1107,7 +1177,7 @@ function App(){
       if(e.key==='ArrowRight'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
         if(act.current){
           e.preventDefault();
-          const nextT=Math.min((act.currentTime||0)+5,act.duration||Number.MAX_SAFE_INTEGER);
+          const nextT=Math.min((getPlaybackTime()||0)+5,act.duration||Number.MAX_SAFE_INTEGER);
           act.seekUnified(nextT);
         }
         return;
@@ -1115,7 +1185,7 @@ function App(){
       if(e.key==='ArrowLeft'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
         if(act.current){
           e.preventDefault();
-          const nextT=Math.max(0,(act.currentTime||0)-5);
+          const nextT=Math.max(0,(getPlaybackTime()||0)-5);
           act.seekUnified(nextT);
         }
         return;
@@ -1742,6 +1812,8 @@ function App(){
 
       const extractionTasks = [];
 
+      const { Unzip, UnzipInflate } = await import('fflate');
+
       const unzip = new Unzip();
 
       unzip.register(UnzipInflate);
@@ -2175,7 +2247,7 @@ async function publishSongToGlobal(song){
     if(clearCurrent){
       setCurrent(null);
       setPlaying(false);
-      setCurrentTime(0);
+      publishPlaybackTime(0,true);
       setDuration(0);
     }
   }
@@ -2185,7 +2257,7 @@ async function publishSongToGlobal(song){
     if(clearCurrent){
       setCurrent(null);
       setPlaying(false);
-      setCurrentTime(0);
+      publishPlaybackTime(0,true);
       setDuration(0);
     }
   }
@@ -2199,7 +2271,7 @@ async function publishSongToGlobal(song){
     if(clearCurrent){
       setCurrent(null);
       setPlaying(false);
-      setCurrentTime(0);
+      publishPlaybackTime(0,true);
       setDuration(0);
     }
   }
@@ -2279,7 +2351,7 @@ async function publishSongToGlobal(song){
     setCurrent(track);
     setYoutubeTrack(track);
     setPlaying(true);
-    setCurrentTime(0);
+    publishPlaybackTime(0,true);
     setDuration(Number(track.duration)||0);
     recordPlayHistory(track);
 
@@ -2330,7 +2402,7 @@ async function publishSongToGlobal(song){
                 try{
                   const t=Number(ytPlayerRef.current.getCurrentTime?.()||0);
                   const d=Number(ytPlayerRef.current.getDuration?.()||0);
-                  if(Number.isFinite(t))setCurrentTime(t);
+                  if(Number.isFinite(t))publishPlaybackTime(t);
                   if(d>0)setDuration(d);
                 }catch{}
               },500);
@@ -2403,7 +2475,7 @@ async function publishSongToGlobal(song){
     setCurrent(track);
     setSpotifyTrack(track);
     setPlaying(true);
-    setCurrentTime(0);
+    publishPlaybackTime(0,true);
     setDuration(Number(track.duration)||0);
     recordPlayHistory(track);
     setNotice('Loaded in Official Spotify Embed. Full-track vs preview playback depends on your Spotify login & account.');
@@ -2474,7 +2546,7 @@ async function publishSongToGlobal(song){
     setCurrent(song);
     setUrl(audioUrl);
     setPlaying(true);
-    setCurrentTime(0);
+    publishPlaybackTime(0,true);
     setDuration(Number(song.duration)||0);
 
     recordPlayHistory(song);
@@ -2547,7 +2619,7 @@ async function publishSongToGlobal(song){
   }
 
   function seekUnified(time){
-    setCurrentTime(time);
+    publishPlaybackTime(time,true);
     const src=getTrackSource(currentRef.current);
     if(src==='youtube'){
       try{ytPlayerRef.current?.seekTo?.(time,true)}catch{}
@@ -3098,7 +3170,7 @@ async function publishSongToGlobal(song){
     setSmartQueue(items=>items.filter(song=>song.id!==next.song.id));
     setCurrent(next.song);
     setUrl(next.url);
-    setCurrentTime(0);
+    publishPlaybackTime(0,true);
     setDuration(target.duration||0);
     setPlaying(true);
 
@@ -3151,7 +3223,7 @@ async function publishSongToGlobal(song){
     if(event.currentTarget!==audio.current)return;
     const player=event.currentTarget;
     const time=player.currentTime;
-    setCurrentTime(time);
+    publishPlaybackTime(time);
 
     if(player.duration>0 && player.buffered?.length){
       try{
@@ -3262,11 +3334,11 @@ async function publishSongToGlobal(song){
         ms.setPositionState({
           duration,
           playbackRate:speed||1,
-          position:Math.min(duration,Math.max(0,currentTime||0))
+          position:Math.min(duration,Math.max(0,getPlaybackTime()||0))
         });
       }
     }catch{}
-  },[current?.id,current?.title,current?.artist,current?.artwork,playing,duration,currentTime,speed]);
+  },[current?.id,current?.title,current?.artist,current?.artwork,playing,duration,speed]);
 
   useEffect(()=>{
     if(typeof navigator==='undefined'||!('mediaSession' in navigator))return;
@@ -4705,10 +4777,11 @@ const heading=folder==='global'?'Global Music'
     }
   }
 
+  const enrichedSongs=useMemo(()=>songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s),[songs,localArtMap]);
+
   shortcutActionsRef.current={
     session,
     current,
-    currentTime,
     duration,
     contextMenu,
     commandOpen,
@@ -4998,11 +5071,14 @@ const heading=folder==='global'?'Global Music'
           >
             {prefs.sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
           </button>
-          <div className="brand small">
+          <div className="brand small im-header-brand">
             <BrandLogo size={34} playing={playing&&!motion.isOff}/>
             <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
             {playing&&!motion.isOff&&<EqualizerBars playing size="sm" className="im-logo-eq"/>}
           </div>
+          <span className="im-header-page-title">
+            {onlineMusicOpen?'Online Music':jamOpen?'Jam Rooms':activePage==='home'?'Home':activePage==='search'?'Global Search':activePage==='stats'?'Listening Stats':activePage==='profile'?'Profile & Settings':heading}
+          </span>
         </div>
         <div className="im-header-actions">
           <button type="button" className="im-header-pill" onClick={()=>setCommandOpen(true)} title="Command Palette (Ctrl+K)">
@@ -5023,41 +5099,48 @@ const heading=folder==='global'?'Global Music'
             <Keyboard size={18}/>
           </button>
           <div className="im-avatar-wrap" onClick={e=>e.stopPropagation()}>
-            <button
-              type="button"
-              className={`im-avatar-btn ${avatarMenuOpen?'is-open':''}`}
-              onClick={()=>setAvatarMenuOpen(v=>!v)}
-              aria-expanded={avatarMenuOpen}
-              aria-haspopup="menu"
-              title={session.user.email||'Account menu'}
-            >
-              <span className="im-avatar-circle">
-                {(session.user.user_metadata?.full_name||session.user.email||'I').trim().slice(0,2).toUpperCase()}
-              </span>
-              <span className="im-avatar-name">
-                {(session.user.user_metadata?.full_name||session.user.email?.split('@')[0]||'Listener')}
-              </span>
-              <ChevronDown size={14}/>
-            </button>
-            {avatarMenuOpen&&(
-              <div className="im-avatar-menu im-glass" role="menu">
-                <div className="im-avatar-head">
-                  <b>{session.user.user_metadata?.full_name||'Personal Cloud'}</b>
-                  <small>{session.user.email}</small>
-                </div>
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);navigatePage('profile')}}><User size={15}/> Profile &amp; Appearance</button>
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);navigatePage('stats')}}><BarChart3 size={15}/> Listening Stats</button>
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setSettingsOpen(true)}}><SlidersHorizontal size={15}/> Player Settings &amp; EQ</button>
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setDialog({type:'diary'})}}><FileEdit size={15}/> Music Diary</button>
-                <div className="im-menu-sep"/>
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);exportLibraryBackup()}} disabled={backupBusy}><Download size={15}/> Export Library Backup</button>
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);document.getElementById('im-backup-file')?.click()}} disabled={backupBusy}><Upload size={15}/> Restore Backup</button>
-                {installPrompt&&<button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);handleInstallApp()}}><Download size={15}/> Install App</button>}
-                <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setDialog({type:'shortcuts'})}}><Keyboard size={15}/> Keyboard Shortcuts</button>
-                <div className="im-menu-sep"/>
-                <button type="button" role="menuitem" className="is-danger" onClick={()=>{setAvatarMenuOpen(false);signOut()}}><LogOut size={15}/> Sign Out</button>
-              </div>
-            )}
+            {(()=>{
+              const displayName=formatDisplayName(session.user);
+              return (
+                <>
+                  <button
+                    type="button"
+                    className={`im-avatar-btn ${avatarMenuOpen?'is-open':''}`}
+                    onClick={()=>setAvatarMenuOpen(v=>!v)}
+                    aria-expanded={avatarMenuOpen}
+                    aria-haspopup="menu"
+                    title={session.user.email||'Account menu'}
+                  >
+                    <span className="im-avatar-circle">
+                      {(displayName||'I').trim().slice(0,2).toUpperCase()}
+                    </span>
+                    <span className="im-avatar-name" title={displayName}>
+                      {displayName}
+                    </span>
+                    <ChevronDown size={14}/>
+                  </button>
+                  {avatarMenuOpen&&(
+                    <div className="im-avatar-menu im-glass" role="menu">
+                      <div className="im-avatar-head">
+                        <b>{displayName||'Personal Cloud'}</b>
+                        <small>{session.user.email}</small>
+                      </div>
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);navigatePage('profile')}}><User size={15}/> Profile &amp; Appearance</button>
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);navigatePage('stats')}}><BarChart3 size={15}/> Listening Stats</button>
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setSettingsOpen(true)}}><SlidersHorizontal size={15}/> Player Settings &amp; EQ</button>
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setDialog({type:'diary'})}}><FileEdit size={15}/> Music Diary</button>
+                      <div className="im-menu-sep"/>
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);exportLibraryBackup()}} disabled={backupBusy}><Download size={15}/> Export Library Backup</button>
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);document.getElementById('im-backup-file')?.click()}} disabled={backupBusy}><Upload size={15}/> Restore Backup</button>
+                      {installPrompt&&<button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);handleInstallApp()}}><Download size={15}/> Install App</button>}
+                      <button type="button" role="menuitem" onClick={()=>{setAvatarMenuOpen(false);setDialog({type:'shortcuts'})}}><Keyboard size={15}/> Keyboard Shortcuts</button>
+                      <div className="im-menu-sep"/>
+                      <button type="button" role="menuitem" className="is-danger" onClick={()=>{setAvatarMenuOpen(false);signOut()}}><LogOut size={15}/> Sign Out</button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       </header>
@@ -5171,67 +5254,77 @@ const heading=folder==='global'?'Global Music'
           {notice&&<div className="notice im-inline-notice">{notice}<button onClick={()=>setNoticeRaw('')} aria-label="Dismiss"><X size={14}/></button></div>}
 
           {activePage==='home'&&(
-            <HomeDashboard
-              session={session}
-              songs={songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
-              publicSongs={publicSongs}
-              folders={folders}
-              publicFolderSongs={publicFolderSongs}
-              playlists={playlists}
-              historyItems={historyItems}
-              recentIds={recentIds}
-              current={current}
-              playing={playing}
-              libraryBusy={busy}
-              audiusTrending={audiusTrending}
-              audiusLoading={audiusLoading}
-              audiusError={audiusError}
-              onRetryAudius={loadAudiusTrending}
-              onPlaySong={playSong}
-              onPlayAlbum={playAlbumTracks}
-              onOpenPlaylist={p=>navigateLibraryFolder(`playlist:${p.id}`)}
-              onOpenFolder={f=>navigateLibraryFolder(`folder:${f.id}`)}
-              onOpenLibrary={targetFolder=>navigateLibraryFolder(targetFolder||'all')}
-              onOpenAddSongs={()=>setAddSongsOpen(true)}
-              onOpenOnlineMusic={()=>setOnlineMusicOpen(true)}
-              onOpenSearch={()=>navigatePage('search')}
-              onDiscoverQuery={q=>{setSearchSeedQuery(q);navigatePage('search')}}
-              onCreatePlaylist={()=>{navigatePage('library');setTimeout(()=>document.querySelector('.newplaylist input')?.focus(),80)}}
-              onOpenContextMenu={openContextMenu}
-              getTrackSource={getTrackSource}
-              getSourceBadgeLabel={getSourceBadgeLabel}
-            />
+            <LazyErrorBoundary>
+              <Suspense fallback={<SkeletonRows count={5}/>}>
+                <HomeDashboard
+                  session={session}
+                  songs={enrichedSongs}
+                  publicSongs={publicSongs}
+                  folders={folders}
+                  publicFolderSongs={publicFolderSongs}
+                  playlists={playlists}
+                  historyItems={historyItems}
+                  recentIds={recentIds}
+                  current={current}
+                  playing={playing}
+                  libraryBusy={busy}
+                  audiusTrending={audiusTrending}
+                  audiusLoading={audiusLoading}
+                  audiusError={audiusError}
+                  onRetryAudius={loadAudiusTrending}
+                  onPlaySong={playSong}
+                  onPlayAlbum={playAlbumTracks}
+                  onOpenPlaylist={p=>navigateLibraryFolder(`playlist:${p.id}`)}
+                  onOpenFolder={f=>navigateLibraryFolder(`folder:${f.id}`)}
+                  onOpenLibrary={targetFolder=>navigateLibraryFolder(targetFolder||'all')}
+                  onOpenAddSongs={()=>setAddSongsOpen(true)}
+                  onOpenOnlineMusic={()=>setOnlineMusicOpen(true)}
+                  onOpenSearch={()=>navigatePage('search')}
+                  onDiscoverQuery={q=>{setSearchSeedQuery(q);navigatePage('search')}}
+                  onCreatePlaylist={()=>{navigatePage('library');setTimeout(()=>document.querySelector('.newplaylist input')?.focus(),80)}}
+                  onOpenContextMenu={openContextMenu}
+                  getTrackSource={getTrackSource}
+                  getSourceBadgeLabel={getSourceBadgeLabel}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           )}
 
           {activePage==='stats'&&(
-            <Suspense fallback={<SkeletonRows count={5}/>}>
-              <WrappedStats
-                songs={songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
-                historyItems={historyItems}
-                playlists={playlists}
-                diaryEntries={diaryEntries}
-                onPlaySong={playSong}
-                onOpenLibrary={()=>navigateLibraryFolder('all')}
-                onOpenOnlineMusic={()=>setOnlineMusicOpen(true)}
-              />
-            </Suspense>
+            <LazyErrorBoundary>
+              <Suspense fallback={<SkeletonRows count={5}/>}>
+                <WrappedStats
+                  songs={enrichedSongs}
+                  historyItems={historyItems}
+                  playlists={playlists}
+                  diaryEntries={diaryEntries}
+                  onPlaySong={playSong}
+                  onOpenLibrary={()=>navigateLibraryFolder('all')}
+                  onOpenOnlineMusic={()=>setOnlineMusicOpen(true)}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           )}
 
           {activePage==='search'&&(
-            <GlobalSearch
-              supabase={supabase}
-              songs={songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s)}
-              publicSongs={publicSongs}
-              current={current}
-              playing={playing}
-              initialQuery={searchSeedQuery}
-              sourceFilter={prefs.searchSource}
-              onSourceFilterChange={src=>updatePref('searchSource',src)}
-              onPlaySong={playSong}
-              onPlayNext={playNextInQueue}
-              onAddToQueue={addToQueue}
-              onOpenContextMenu={openContextMenu}
-            />
+            <LazyErrorBoundary>
+              <Suspense fallback={<SkeletonRows count={5}/>}>
+                <GlobalSearch
+                  supabase={supabase}
+                  songs={enrichedSongs}
+                  publicSongs={publicSongs}
+                  current={current}
+                  playing={playing}
+                  initialQuery={searchSeedQuery}
+                  sourceFilter={prefs.searchSource}
+                  onSourceFilterChange={src=>updatePref('searchSource',src)}
+                  onPlaySong={playSong}
+                  onPlayNext={playNextInQueue}
+                  onAddToQueue={addToQueue}
+                  onOpenContextMenu={openContextMenu}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
           )}
 
           {activePage==='profile'&&(
@@ -5276,10 +5369,11 @@ const heading=folder==='global'?'Global Music'
                     <span>Dynamic album art background</span>
                   </label>
                   <label className="im-pref-row">
-                    <span>Motion intensity</span>
+                    <span>Performance / Motion</span>
                     <select value={prefs.motionIntensity} onChange={e=>updatePref('motionIntensity',e.target.value)}>
                       <option value="off">Off</option>
-                      <option value="balanced">Balanced (Default)</option>
+                      <option value="smooth">Smooth (Mobile / Fast)</option>
+                      <option value="balanced">Balanced</option>
                       <option value="extreme">Extreme</option>
                     </select>
                   </label>
@@ -5912,11 +6006,6 @@ const heading=folder==='global'?'Global Music'
           setMiniDragY(0);
         }}
       >
-        <span
-          className="im-mini-top-progress"
-          style={{'--mini-pct':`${duration>0?Math.min(100,(currentTime/duration)*100):0}%`}}
-          aria-hidden="true"
-        />
         <button type="button" className="im-mini-handle" aria-label="Expand Now Playing" onClick={()=>setNowPlayingOpen(true)}/>
         <div className={`im-mini-art ${playing?'is-playing':''}`} onClick={()=>setNowPlayingOpen(true)}>
           <TrackArtwork track={current} size={48} className="im-mini-art-img"/>
@@ -5946,16 +6035,7 @@ const heading=folder==='global'?'Global Music'
             <SkipForward size={18}/>
           </button>
         </div>
-        <div className="im-mini-bar">
-          <span>{formatTime(currentTime)}</span>
-          <div className="im-mini-seek-wrap">
-            {playing&&!motion.isOff&&<EqualizerBars playing={playing} size="sm" className="im-mini-wave"/>}
-            <input aria-label="Seek song" type="range" min="0" max={duration||0}
-              step="0.1" value={Math.min(currentTime,duration||0)}
-              onChange={e=>seekUnified(Number(e.target.value))}/>
-          </div>
-          <span>{formatTime(duration)}</span>
-        </div>
+        <MiniPlayerProgress duration={duration} playing={playing} isOffMotion={motion.isOff} onSeek={seekUnified}/>
         <div className="im-mini-actions">
           {getTrackSource(current)==='personal'&&(()=>{
             const curSong=songs.find(x=>x.id===current.id)||current;
@@ -6140,9 +6220,10 @@ const heading=folder==='global'?'Global Music'
               <option value="30">30 min</option><option value="60">60 min</option>
             </select>
           </label>
-          <label className="player-select">Motion Intensity
+          <label className="player-select">Performance / Motion
             <select value={prefs.motionIntensity} onChange={e=>updatePref('motionIntensity',e.target.value)}>
               <option value="off">Off</option>
+              <option value="smooth">Smooth (Mobile / Fast)</option>
               <option value="balanced">Balanced</option>
               <option value="extreme">Extreme</option>
             </select>
@@ -6330,7 +6411,9 @@ const heading=folder==='global'?'Global Music'
 
             <div className="playlist-qr">
 
-              <QRCodeSVG value={dialogText||"Isai Mazhai"} size={220} level="M" bgColor="#ffffff" fgColor="#111111" includeMargin={true}/>
+              <Suspense fallback={null}>
+                <QRCodeSVG value={dialogText||"Isai Mazhai"} size={220} level="M" bgColor="#ffffff" fgColor="#111111" includeMargin={true}/>
+              </Suspense>
 
             </div>
 
@@ -6406,18 +6489,18 @@ const heading=folder==='global'?'Global Music'
 
       </div>}
 
-      <Suspense fallback={null}>
-        {nowPlayingOpen&&<NowPlayingOverlay
-          open={nowPlayingOpen}
-          onClose={()=>setNowPlayingOpen(false)}
-          current={current}
-          source={current?getTrackSource(current):'personal'}
-          sourceLabel={current?getSourceBadgeLabel(current):'Library'}
-          palette={artPalette}
-          dynamicBgEnabled={prefs.dynamicBgEnabled}
-          playing={playing}
-          currentTime={currentTime}
-          duration={duration}
+      <LazyErrorBoundary>
+        <Suspense fallback={null}>
+          {nowPlayingOpen&&<NowPlayingOverlay
+            open={nowPlayingOpen}
+            onClose={()=>setNowPlayingOpen(false)}
+            current={current}
+            source={current?getTrackSource(current):'personal'}
+            sourceLabel={current?getSourceBadgeLabel(current):'Library'}
+            palette={artPalette}
+            dynamicBgEnabled={prefs.dynamicBgEnabled}
+            playing={playing}
+            duration={duration}
           bufferedPercent={bufferedPercent}
           volume={volume}
           muted={muted}
@@ -6453,7 +6536,8 @@ const heading=folder==='global'?'Global Music'
           onEditLyrics={s=>{setNowPlayingOpen(false);openSongEdit(s)}}
           onOpenYouTubeVideo={()=>{setNowPlayingOpen(false);setYoutubeDisplayMode('video')}}
         />}
-      </Suspense>
+        </Suspense>
+      </LazyErrorBoundary>
 
       {contextMenu&&(
         <div
@@ -6652,6 +6736,18 @@ const heading=folder==='global'?'Global Music'
 }
 
 createRoot(document.getElementById('root')).render(<App/>);
+
+if(typeof window!=='undefined'){
+  window.addEventListener('vite:preloadError',event=>{
+    try{
+      if(!sessionStorage.getItem('im-preload-retried')){
+        sessionStorage.setItem('im-preload-retried','1');
+        event.preventDefault();
+        window.location.reload();
+      }
+    }catch{}
+  });
+}
 
 if('serviceWorker' in navigator && import.meta.env.PROD){
 

@@ -1,9 +1,10 @@
-﻿const CACHE_NAME = "isai-mazhai-shell-v2";
+﻿const CACHE_NAME = "isai-mazhai-shell-v3";
 const ART_CACHE = "isai-mazhai-cover-art-v1";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
+  "/favicon.svg",
   "/logo.svg",
   "/icon-192.png",
   "/icon-512.png",

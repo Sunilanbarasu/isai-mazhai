@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check, Heart, MoreHorizontal, Pause, Pencil, Play, RotateCcw, Trash, X
 } from 'lucide-react';
@@ -12,7 +12,7 @@ const useIsomorphicLayoutEffect =
     ? useLayoutEffect
     : useEffect;
 
-export function SongRow({
+export const SongRow = memo(function SongRow({
   song,
   index = 0,
   view = 'list',
@@ -63,7 +63,7 @@ export function SongRow({
     }
   }, [isEditingInline, song.id, song.title, song.artist, song.album]);
 
-  const staggerIdx = index < 14 ? index : -1;
+  const staggerIdx = index < 8 ? index : -1;
   const metaArtist = cleaned.artist;
 
   return (
@@ -217,7 +217,7 @@ export function SongRow({
       )}
     </div>
   );
-}
+});
 
 export function VirtualSongList({
   items = [],

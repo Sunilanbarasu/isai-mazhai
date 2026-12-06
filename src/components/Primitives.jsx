@@ -1,4 +1,9 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' && typeof document?.createElement === 'function'
+    ? useLayoutEffect
+    : useEffect;
 
 export function Button({
   variant = 'secondary',
@@ -71,13 +76,52 @@ export function Modal({ open, onClose, title, className = '', children }) {
 export function Tabs({ items = [], value, onChange, className = '', ariaLabel = 'Tabs' }) {
   const activeIdx = Math.max(0, items.findIndex((it) => it.value === value));
   const count = Math.max(1, items.length);
+  const rootRef = useRef(null);
+  const [indicatorRect, setIndicatorRect] = useState({ left: 4, width: 0, ready: false });
+
+  useIsomorphicLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => {
+      const btn = root.querySelector('.im-seg-tab.is-active');
+      if (!btn) return;
+      setIndicatorRect({
+        left: btn.offsetLeft,
+        width: btn.offsetWidth,
+        ready: btn.offsetWidth > 0
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(root);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [value, items.length]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const btn = root.querySelector('.im-seg-tab.is-active');
+    if (btn && btn.offsetWidth > 0) {
+      setIndicatorRect({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+    }
+  }, [value]);
 
   return (
     <div
-      className={`im-seg-tabs ${className}`.trim()}
+      ref={rootRef}
+      className={`im-seg-tabs ${indicatorRect.ready ? 'is-measured' : ''} ${className}`.trim()}
       role="tablist"
       aria-label={ariaLabel}
-      style={{ '--seg-count': count, '--seg-index': activeIdx }}
+      style={{
+        '--seg-count': count,
+        '--seg-index': activeIdx,
+        '--pill-left': `${indicatorRect.left}px`,
+        '--pill-width': `${indicatorRect.width}px`
+      }}
     >
       <span className="im-seg-indicator" aria-hidden="true" />
       {items.map((item) => {

@@ -1,6 +1,32 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { Component, memo, useEffect, useId, useRef, useState } from 'react';
 import { getCachedTrackArtwork, getSongVisualToken, lookupItunesCover } from './utils/metadata.js';
 import { getDefaultMotionIntensity, VALID_MOTION_LEVELS } from './utils/motion.js';
+
+export class LazyErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Could not load view.' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="im-empty-state is-compact" role="alert">
+          <h3>View failed to load</h3>
+          <p>{this.state.message}</p>
+          <div className="im-empty-actions">
+            <button type="button" className="primary" onClick={() => window.location.reload()}>
+              Reload app
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export const ACCENT_PRESETS = {
   sunset: { primary: '#8B5CF6', secondary: '#EC4899', glow: 'rgba(236, 72, 153, 0.36)' },
@@ -217,7 +243,7 @@ export function SkeletonRows({ count = 5 }) {
   );
 }
 
-function EmptyIllustration({ seed = '' }) {
+export function EmptyIllustration({ seed = '' }) {
   const low = String(seed || '').toLowerCase();
   const mode = /rain|history|queue|quiet/.test(low) ? 'rain' : (/fav|mood|empty|sleep|track/.test(low) ? 'cat' : 'notes');
   return (
@@ -404,7 +430,7 @@ function renderArtworkMotif(patternType) {
   }
 }
 
-export function TrackArtwork({ track, size = 44, className = '', onArtworkResolved }) {
+export const TrackArtwork = memo(function TrackArtwork({ track, size = 44, className = '', onArtworkResolved }) {
   const hostRef = useRef(null);
   const directArt = track?.artwork || '';
   const initialCached = directArt || getCachedTrackArtwork(track);
@@ -469,6 +495,8 @@ export function TrackArtwork({ track, size = 44, className = '', onArtworkResolv
         ref={hostRef}
         src={resolvedUrl}
         alt=""
+        width={size}
+        height={size}
         loading="lazy"
         decoding="async"
         onError={() => setImgFailed(true)}
@@ -510,4 +538,4 @@ export function TrackArtwork({ track, size = 44, className = '', onArtworkResolv
       </svg>
     </div>
   );
-}
+});

@@ -25,6 +25,38 @@ export function cleanArtistName(raw = '') {
   return s;
 }
 
+export function formatDisplayName(userOrName, emailArg = '') {
+  const isObj = userOrName && typeof userOrName === 'object';
+  const meta = isObj ? (userOrName.user_metadata || {}) : {};
+  const email = isObj ? (userOrName.email || emailArg || '') : (emailArg || '');
+  const raw = isObj
+    ? (meta.full_name || meta.name || meta.user_name || meta.preferred_username || '')
+    : String(userOrName || '');
+
+  const fallback = String(email || '').split('@')[0]?.trim() || 'Listener';
+  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return fallback;
+
+  // Deduplicate exact repeated halves like "A.Sunil01 A.Sunil01" or "Sunil Kumar Sunil Kumar"
+  const tokens = cleaned.split(' ').filter(Boolean);
+  if (tokens.length >= 2 && tokens.length % 2 === 0) {
+    const mid = tokens.length / 2;
+    const firstHalf = tokens.slice(0, mid).join(' ');
+    const secondHalf = tokens.slice(mid).join(' ');
+    if (firstHalf.toLowerCase() === secondHalf.toLowerCase()) {
+      return firstHalf;
+    }
+  }
+  // Deduplicate adjacent identical tokens
+  const deduped = [];
+  for (const tok of tokens) {
+    if (!deduped.length || deduped[deduped.length - 1].toLowerCase() !== tok.toLowerCase()) {
+      deduped.push(tok);
+    }
+  }
+  return deduped.join(' ') || fallback;
+}
+
 export function cleanAlbumName(raw = '') {
   if (!raw || typeof raw !== 'string') return '';
   let s = raw

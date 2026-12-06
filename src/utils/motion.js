@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 
-export const VALID_MOTION_LEVELS = ['off', 'balanced', 'extreme'];
+export const VALID_MOTION_LEVELS = ['off', 'smooth', 'balanced', 'extreme'];
 
 export function prefersReducedMotion() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function isTouchOrMobileDevice() {
+  if (typeof window === 'undefined') return false;
+  const coarse = window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches;
+  return Boolean(coarse || window.innerWidth <= 860);
 }
 
 export function isLowSpecDevice() {
@@ -16,9 +22,8 @@ export function isLowSpecDevice() {
 
 export function getDefaultMotionIntensity() {
   if (prefersReducedMotion()) return 'off';
-  const isMob = typeof window !== 'undefined' ? window.innerWidth <= 768 : false;
-  if (isMob || isLowSpecDevice()) return 'balanced';
-  return 'extreme';
+  if (isTouchOrMobileDevice() || isLowSpecDevice()) return 'smooth';
+  return 'balanced';
 }
 
 export function normalizeMotionIntensity(val) {
@@ -26,7 +31,7 @@ export function normalizeMotionIntensity(val) {
 }
 
 export function getParticleCap(mode = 'balanced', isMobile = false) {
-  if (mode === 'off') return 0;
+  if (mode === 'off' || mode === 'smooth') return 0;
   const base = mode === 'extreme' ? 120 : 30;
   return isMobile ? Math.floor(base / 2) : base;
 }
@@ -79,7 +84,7 @@ function ensureLifecycleListeners() {
 
 function getEffectiveMode(rawMode = currentMode) {
   if (prefersReducedMotion() && !currentOverride) return 'off';
-  return VALID_MOTION_LEVELS.includes(rawMode) ? rawMode : 'balanced';
+  return VALID_MOTION_LEVELS.includes(rawMode) ? rawMode : 'smooth';
 }
 
 function notifyModeListeners() {
@@ -105,25 +110,26 @@ function hasActiveSubscriber() {
 
 function tick(now) {
   rafId = 0;
-  if (tabHidden || getEffectiveMode() === 'off' || !hasActiveSubscriber()) {
+  const eff = getEffectiveMode();
+  if (tabHidden || eff === 'off' || eff === 'smooth' || !hasActiveSubscriber()) {
     lastFrameTime = 0;
     return;
   }
   const dt = lastFrameTime ? Math.min(100, Math.max(0, now - lastFrameTime)) : 16.67;
   lastFrameTime = now;
 
-  // Lightweight FPS monitor for Extreme mode auto-downgrade (<40fps for 3s)
+  // Lightweight FPS monitor for auto-downgrade (extreme -> balanced -> smooth when <40fps for 3s)
   if (dt > 0 && dt < 250) {
     const instFps = 1000 / dt;
     lastMeasuredFps = lastMeasuredFps * 0.85 + instFps * 0.15;
     fpsSampleCount++;
-    if (fpsSampleCount > 12 && getEffectiveMode() === 'extreme' && fpsWatchCallback) {
+    if (fpsSampleCount > 12 && (eff === 'extreme' || eff === 'balanced') && fpsWatchCallback) {
       if (instFps < 40) {
         lowFpsAccumMs += dt;
         if (lowFpsAccumMs >= 3000 && now - fpsLastReport > 10000) {
           fpsLastReport = now;
           lowFpsAccumMs = 0;
-          try { fpsWatchCallback(Math.round(lastMeasuredFps)); } catch {}
+          try { fpsWatchCallback(Math.round(lastMeasuredFps), eff === 'extreme' ? 'balanced' : 'smooth'); } catch {}
         }
       } else if (instFps >= 45) {
         lowFpsAccumMs = Math.max(0, lowFpsAccumMs - dt * 0.5);
@@ -232,12 +238,14 @@ export function observeVisibility(el, cb) {
 
 export function useMotion() {
   const [snap, setSnap] = useState(() => {
-    const mobile = typeof window !== 'undefined' ? window.innerWidth <= 768 : false;
+    const mobile = typeof window !== 'undefined' ? window.innerWidth <= 860 : false;
     const eff = getEffectiveMode(currentMode);
     return {
       raw: currentMode,
       effective: eff,
       isOff: eff === 'off',
+      isSmooth: eff === 'smooth',
+      isLowEffect: eff === 'off' || eff === 'smooth',
       isBalanced: eff === 'balanced',
       isExtreme: eff === 'extreme',
       isMobile: mobile,
@@ -250,12 +258,14 @@ export function useMotion() {
   useEffect(() => {
     ensureLifecycleListeners();
     const update = () => {
-      const mobile = typeof window !== 'undefined' ? window.innerWidth <= 768 : false;
+      const mobile = typeof window !== 'undefined' ? window.innerWidth <= 860 : false;
       const eff = getEffectiveMode(currentMode);
       const next = {
         raw: currentMode,
         effective: eff,
         isOff: eff === 'off',
+        isSmooth: eff === 'smooth',
+        isLowEffect: eff === 'off' || eff === 'smooth',
         isBalanced: eff === 'balanced',
         isExtreme: eff === 'extreme',
         isMobile: mobile,
@@ -556,23 +566,11 @@ export function mountGlobalMotionInteractions() {
 }
 
 export function navigateWithTransition(direction = 'forward', applyFn) {
-  if (typeof document === 'undefined') {
-    applyFn?.();
-    return;
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-nav-dir', direction === 'back' ? 'back' : 'forward');
   }
-  const root = document.documentElement;
-  root.setAttribute('data-nav-dir', direction === 'back' ? 'back' : 'forward');
-  if (getEffectiveMode() === 'off' || typeof document.startViewTransition !== 'function') {
-    applyFn?.();
-    return;
-  }
-  try {
-    document.startViewTransition(() => {
-      applyFn?.();
-    });
-  } catch {
-    applyFn?.();
-  }
+  // Instant unmount + <=180ms CSS opacity/transform entrance (no full-viewport ViewTransition stall)
+  applyFn?.();
 }
 
 export function observeScrollReveals() {

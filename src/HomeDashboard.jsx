@@ -7,7 +7,7 @@ import {
   EmptyState, SkeletonCards, TrackArtwork, getGreeting
 } from './UiKit.jsx';
 import { EqualizerBars } from './components/Primitives.jsx';
-import { cleanTrackTitle } from './utils/metadata.js';
+import { cleanTrackTitle, formatDisplayName } from './utils/metadata.js';
 import { useMotion } from './utils/motion.js';
 import RainCanvas from './components/RainCanvas.jsx';
 
@@ -177,10 +177,8 @@ export default function HomeDashboard({
   const activeSongs = useMemo(() => songs.filter(s => !s.deleted_at), [songs]);
 
   const userName = useMemo(() => {
-    const metaName = session?.user?.user_metadata?.full_name || session?.user?.user_metadata?.name;
-    if (metaName) return metaName.split(' ')[0];
-    const mail = session?.user?.email || '';
-    return mail ? mail.split('@')[0] : 'Listener';
+    const cleanName = formatDisplayName(session?.user);
+    return cleanName.split(' ')[0] || 'Listener';
   }, [session]);
 
   const continueItem = current || historyItems[0] || null;
