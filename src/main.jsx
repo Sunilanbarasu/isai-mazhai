@@ -4416,6 +4416,8 @@ const playlistSongs = useMemo(()=>{
 
 },[folder,playlists,songs,publicSongs]);
 
+  const enrichedSongs=useMemo(()=>Array.isArray(songs)?songs.map(s=>(!s.artwork&&localArtMap?.[s.id])?{...s,artwork:localArtMap[s.id]}:s):[],[songs,localArtMap]);
+
 const heading=folder==='global'?'Global Music'
 
     :folder==='all'?'All Songs'
@@ -4776,8 +4778,6 @@ const heading=folder==='global'?'Global Music'
       setBackupBusy(false);
     }
   }
-
-  const enrichedSongs=useMemo(()=>songs.map(s=>(!s.artwork&&localArtMap[s.id])?{...s,artwork:localArtMap[s.id]}:s),[songs,localArtMap]);
 
   shortcutActionsRef.current={
     session,
