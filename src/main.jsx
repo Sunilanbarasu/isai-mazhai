@@ -38774,7 +38774,7 @@ const heading=folder==='global'?'Global Music'
 
 
 
-          <JamRooms supabase={supabase} session={session} songs={[...songs,...publicSongs.map(s=>({...s,_isPublic:true}))]} onPlay={playSong} onPause={()=>{if(audio.current)audio.current.pause();if(audioA.current)audioA.current.pause();if(audioB.current)audioB.current.pause();setPlaying(false);}}/>
+          <JamRooms supabase={supabase} session={session} songs={publicSongs.map(s=>({...s,_isPublic:true}))} onPlay={playSong} onPause={()=>{if(audio.current)audio.current.pause();if(audioA.current)audioA.current.pause();if(audioB.current)audioB.current.pause();setPlaying(false);}}/>
           <div className="sidehead">FOLDERS <button onClick={addFolder}><Plus size={16}/></button></div>
 
 
