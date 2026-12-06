@@ -138,6 +138,13 @@ export default function JamRooms({supabase, session, songs=[], onPlay, onPause})
     setNotice('Jam Room closed. All members have been disconnected.');
   }
 
+  async function removeMember(userId){
+    if(!isHost||userId===session.user.id)return;
+    const {error}=await supabase.from('jam_room_members').delete().eq('room_id',room.id).eq('user_id',userId);
+    if(error)setNotice(error.message);
+    else setMembers(items=>items.filter(m=>m.user_id!==userId));
+  }
+
   const isHost=room?.created_by===session?.user?.id;
 
   return <>
@@ -164,7 +171,7 @@ export default function JamRooms({supabase, session, songs=[], onPlay, onPause})
           <div className="jam-add-song"><select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Add a Global Music song…</option>{available.map(s=><option key={s.id} value={s.id}>{s.title||s.filename}{s.artist?' — '+s.artist:''}</option>)}</select><button onClick={addSelected} disabled={!selected}><Plus size={16}/> Add</button></div>
           <h3>Shared queue ({queue.length})</h3>
           <div className="jam-queue">{queue.map((item,i)=><div key={item.id} className={currentQueueId===item.id?'active':''}><button className="jam-queue-play" onClick={()=>playQueueItem(item)}><Play size={15}/></button><span><b>{i+1}. {item.title}</b><small>{item.artist||'Unknown artist'}</small></span><button className="jam-remove" onClick={()=>removeQueueItem(item)} title="Remove from queue"><Trash2 size={15}/></button></div>)}{!queue.length&&<p>No songs yet. Add songs from Global Music.</p>}</div>
-          <div className="jam-members"><h3>Members</h3>{members.map(m=><span key={m.user_id}>{m.user_id===room.created_by?'Host':'Member'} · {m.user_id.slice(0,8)}</span>)}</div>
+          <div className="jam-members"><h3>Members</h3>{members.map(m=><span key={m.user_id}>{m.user_id===room.created_by?'Host':'Member'} · {m.user_id.slice(0,8)}{isHost&&m.user_id!==session.user.id&&<button type="button" className="jam-kick" title="Remove member" onClick={()=>removeMember(m.user_id)}>×</button>}</span>)}</div>
           <footer><button onClick={leaveRoom}>Leave room</button>{isHost&&<button className="jam-danger" onClick={closeRoom}>Close room</button>}</footer>
         </div>}
         {notice&&<p className="jam-notice">{notice}</p>}
