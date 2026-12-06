@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {DoorOpen, Plus, Radio, Users, X, Play, Pause, SkipForward, Trash2} from 'lucide-react';
 import './JamRooms.css';
 
@@ -20,6 +20,9 @@ export default function JamRooms({supabase, session, songs=[], onPlay, onPause})
   const [busy,setBusy]=useState(false);
   const [selected,setSelected]=useState('');
   const [currentQueueId,setCurrentQueueId]=useState(null);
+  const channelRef=useRef(null);
+  const latestRef=useRef({songs,onPlay,onPause});
+  latestRef.current={songs,onPlay,onPause};
 
   const available=useMemo(()=>songs.filter(s=>s&&s.id),[songs]);
 
@@ -34,18 +37,22 @@ export default function JamRooms({supabase, session, songs=[], onPlay, onPause})
 
   useEffect(()=>{
     if(!room?.id)return;
-    refreshRoom(room.id);
+    let active=true;
     const channel=supabase.channel('jam-room-'+room.id)
-      .on('postgres_changes',{event:'*',schema:'public',table:'jam_room_queue',filter:'room_id=eq.'+room.id},()=>refreshRoom(room.id))
-      .on('postgres_changes',{event:'*',schema:'public',table:'jam_room_members',filter:'room_id=eq.'+room.id},()=>refreshRoom(room.id))
+      .on('postgres_changes',{event:'*',schema:'public',table:'jam_room_queue',filter:'room_id=eq.'+room.id},()=>{if(active)refreshRoom(room.id);})
+      .on('postgres_changes',{event:'*',schema:'public',table:'jam_room_members',filter:'room_id=eq.'+room.id},()=>{if(active)refreshRoom(room.id);})
       .on('broadcast',{event:'play'},({payload})=>{
-        const song=available.find(s=>s.id===payload?.songId);
-        if(song){setCurrentQueueId(payload.queueId||null);onPlay?.(song);}
+        const song=latestRef.current.songs.find(s=>s.id===payload?.songId);
+        if(song){setCurrentQueueId(payload.queueId||null);latestRef.current.onPlay?.(song);}
       })
-      .on('broadcast',{event:'pause'},()=>onPause?.())
+      .on('broadcast',{event:'pause'},()=>latestRef.current.onPause?.())
       .subscribe();
-    return ()=>{supabase.removeChannel(channel);};
-  },[room?.id,available,onPlay,onPause]);
+    channelRef.current=channel;
+    refreshRoom(room.id);
+    return ()=>{active=false;channelRef.current=null;supabase.removeChannel(channel);};
+  },[room?.id]);
+
+
 
   async function createRoom(){
     if(!session?.user?.id||!name.trim()||!password)return;
@@ -93,14 +100,14 @@ export default function JamRooms({supabase, session, songs=[], onPlay, onPause})
     if(!song){setNotice('This song is no longer available in Global Music.');return;}
     setCurrentQueueId(item.id);
     onPlay?.(song);
-    await supabase.channel('jam-room-'+room.id).send({
+    await channelRef.current?.send({
       type:'broadcast',event:'play',payload:{songId:item.song_id,queueId:item.id}
     });
   }
 
   async function pauseTogether(){
     onPause?.();
-    await supabase.channel('jam-room-'+room.id).send({type:'broadcast',event:'pause',payload:{}});
+    await channelRef.current?.send({type:'broadcast',event:'pause',payload:{}});
   }
 
   async function playNext(){
