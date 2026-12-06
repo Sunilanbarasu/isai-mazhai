@@ -34223,19 +34223,26 @@ async function getSongPlaybackUrl(song){
       return;
     }
 
-    const {error}=await supabase
+    const {data:deletedRows,error}=await supabase
       .from('folders')
       .delete()
       .eq('id',folderId)
-      .eq('user_id',session.user.id);
+      .eq('user_id',session.user.id)
+      .select('id');
 
     if(error){
-      setNotice(error.message);
+      setNotice('Folder deletion failed: '+error.message);
+      return;
+    }
+
+    if(!deletedRows || deletedRows.length===0){
+      setNotice('Folder was not deleted. Check Supabase DELETE permissions.');
       return;
     }
 
     setSongs(items=>items.map(song=>song.folder_id===folderId?{...song,folder_id:null}:song));
     setFolders(items=>items.filter(f=>f.id!==folderId));
+    setPublicFolders(items=>items.filter(f=>f.id!==folderId));
     setPublicFolderSongs(items=>items.filter(link=>link.folder_id!==folderId));
 
     if(folder===`folder:${folderId}`) setFolder('all');
