@@ -34,3 +34,13 @@ Status Legend: `[AUTOMATED]` = verified by script/unit tests/browser guest suite
 ## 7. Folders, Playlists, Upload/ZIP, Jam Rooms & Settings
 - `[CODE-VERIFIED]` Folder/playlist hover actions overlay right side cleanly (`flex: 1; min-width: 0` on labels); Add Songs & Settings EQ modals open as bottom sheets on mobile (`max-height: 90dvh`, `Escape` + backdrop close + Tab focus trap).
 - `[MANUAL]` Creating/renaming/deleting folders & playlists, uploading MP3/ZIP archives, Jam Room live presence/sync/chat/reactions, and switching themes (`monsoon`/`neon`/`emerald`/`midnight`/`light`) while signed in.
+
+## 8. Crash Protection, iTunes Proxy, Shared Library, Bulk Selection & Count Consistency
+- `[AUTOMATED]` Zero undefined identifiers (`npm run check` across `src/`), module-level `formatTime`, `<PlayerErrorBoundary>` around mini-player and `NowPlayingOverlay`, Rules-of-Hooks check, and sign-in transition Fiber mount (`verify_part1_player.mjs`, `verify_signin_transition.bundle.cjs`, `check_hooks.mjs`).
+- `[AUTOMATED]` Vercel `/api/itunes` proxy (`api/itunes.js`, `vercel.json` excluding `/api/`), cleaned query builder, 7-day no-match cache, concurrency 2, and 3-failure 10-min circuit breaker (`verify_shared_bulk_counts.mjs`).
+- `[AUTOMATED]` Unified library count & view selector (`src/utils/libraryCounts.js`) ensures `sidebar badge == library header == home summary == rendered rows` across `All`, `Shared Library`, `Favourites`, `Recent`, `Most Played`, `Trash`, `Folders`, and `Playlists` without deleted ghost IDs (`verify_shared_bulk_counts.mjs`).
+- `[MANUAL]` Signed-in playback: click any song to start playback, pause, seek, open `NowPlayingOverlay` & queue drawer, and confirm zero `ReferenceError` / React errors.
+- `[MANUAL]` Bulk selection UX: enter `Select songs`, test `Select all`, Shift+Click range selection, `Move to Folder` -> `+ New folder...`, `Delete` + `Undo` toast, batch `Share`, mobile `<= 768px` bottom sheet touch targets, and `Escape` to exit.
+- `[MANUAL]` Shared Library multi-account check (after applying `supabase/migrations/20261207_shared_library.sql`):
+  - Toggle `"Share my new uploads with everyone"` OFF/ON across Profile / Settings / Add Songs.
+  - Share tracks from Account A (confirm audience modal shows), then sign in as Account B: confirm Account B sees & plays Account A's shared tracks in `Shared Library`, shows uploader badge, can Favourite (per-user) & Add to Playlist, and cannot edit metadata, move to folder, or delete Account A's tracks; confirm signed-out/guest view does NOT see shared library songs.

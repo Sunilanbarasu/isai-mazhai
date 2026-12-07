@@ -82,6 +82,7 @@ export const DEFAULT_PREFS = {
   searchSource: 'all',
   sidebarCollapsed: false,
   dynamicBgEnabled: true,
+  shareNewUploads: false,
   motionIntensity: getDefaultMotionIntensity(),
   motionOverride: false
 };
@@ -110,6 +111,7 @@ export function sanitizePrefs(raw) {
     searchSource: VALID_SEARCH_SOURCES.has(raw.searchSource) ? raw.searchSource : DEFAULT_PREFS.searchSource,
     sidebarCollapsed: typeof raw.sidebarCollapsed === 'boolean' ? raw.sidebarCollapsed : DEFAULT_PREFS.sidebarCollapsed,
     dynamicBgEnabled: typeof raw.dynamicBgEnabled === 'boolean' ? raw.dynamicBgEnabled : DEFAULT_PREFS.dynamicBgEnabled,
+    shareNewUploads: typeof raw.shareNewUploads === 'boolean' ? raw.shareNewUploads : DEFAULT_PREFS.shareNewUploads,
     motionIntensity: VALID_MOTION.has(raw.motionIntensity) ? raw.motionIntensity : getDefaultMotionIntensity(),
     motionOverride: typeof raw.motionOverride === 'boolean' ? raw.motionOverride : false
   };

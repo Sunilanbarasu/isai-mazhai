@@ -431,15 +431,14 @@ export async function searchJamendoProvider({ query, language = 'all' }) {
 
 export async function searchItunesProvider({ query, language = 'all' }) {
   const term = applyLanguageTerm(query, language);
-  if (!term) return { items: [], status: 'empty' };
+  if (!term || term.trim().length < 2) return { items: [], status: 'empty' };
   const params = new URLSearchParams({
-    term,
-    media: 'music',
+    term: term.trim(),
     entity: 'song',
-    limit: '18',
+    limit: '10',
     country: 'IN'
   });
-  const res = await fetch(`https://itunes.apple.com/search?${params.toString()}`);
+  const res = await fetch(`/api/itunes?${params.toString()}`);
   if (!res.ok) throw new Error(`iTunes API returned ${res.status}`);
   const data = await res.json();
   if (!Array.isArray(data.results)) throw new Error('Unexpected iTunes response');

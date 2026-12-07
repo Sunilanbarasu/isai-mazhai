@@ -117,6 +117,7 @@ export default function HomeDashboard({
   folders,
   publicFolderSongs,
   playlists,
+  libraryCounts,
   historyItems,
   recentIds,
   current,
@@ -314,7 +315,8 @@ export default function HomeDashboard({
   const quickPicks = useMemo(() => {
     const picks = [];
     playlists.slice(0, 2).forEach(p => {
-      picks.push({ kind: 'playlist', id: `pl-${p.id}`, title: p.name, sub: `${(p.song_ids || []).length + (p.shared_song_ids || []).length} songs`, payload: p });
+      const count = libraryCounts?.byPlaylist?.[p.id] ?? ((p.song_ids || []).length + (p.shared_song_ids || []).length);
+      picks.push({ kind: 'playlist', id: `pl-${p.id}`, title: p.name, sub: `${count} ${count === 1 ? 'song' : 'songs'}`, payload: p });
     });
     const trackPool = [...favoriteSongs, ...recentlyPlayed, ...newReleases];
     const seen = new Set();
@@ -326,7 +328,7 @@ export default function HomeDashboard({
       picks.push({ kind: 'song', id: `qp-${s.id}`, title: cleaned.title, sub: cleaned.artist || 'Quick Play', payload: s });
     }
     return picks;
-  }, [playlists, favoriteSongs, recentlyPlayed, newReleases]);
+  }, [playlists, libraryCounts, favoriteSongs, recentlyPlayed, newReleases]);
 
   function normalizeAudiusTrending(track) {
     const base = track._audiusBase || 'https://discoveryprovider.audius.co/v1';
@@ -420,7 +422,7 @@ export default function HomeDashboard({
           <p className="eyebrow">ISAI MAZHAI &middot; PERSONAL CLOUD</p>
           <h1>{getGreeting()}, {userName}</h1>
           <div className="im-home-stats-pills">
-            <span><CountUpNumber value={activeSongs.length} /> songs</span>
+            <span><CountUpNumber value={libraryCounts?.all ?? activeSongs.length} /> songs</span>
             <span><CountUpNumber value={playlists.length} /> playlists</span>
             <span><CountUpNumber value={folders.length} /> folders</span>
             <span><CountUpNumber value={totalPlays} /> plays</span>
@@ -765,7 +767,7 @@ export default function HomeDashboard({
         {playlists.length > 0 ? (
           <div className="im-home-mini-grid">
             {playlists.map(p => {
-              const total = (p.song_ids || []).length + (p.shared_song_ids || []).length;
+              const total = libraryCounts?.byPlaylist?.[p.id] ?? ((p.song_ids || []).length + (p.shared_song_ids || []).length);
               return (
                 <button
                   type="button"
@@ -801,8 +803,8 @@ export default function HomeDashboard({
           </div>
           <div className="im-home-mini-grid">
             {folders.map(f => {
-              const count = activeSongs.filter(s => s.folder_id === f.id).length +
-                (f.is_public ? publicFolderSongs.filter(l => l.folder_id === f.id).length : 0);
+              const count = libraryCounts?.byFolder?.[f.id] ?? (activeSongs.filter(s => s.folder_id === f.id).length +
+                (f.is_public ? publicFolderSongs.filter(l => l.folder_id === f.id).length : 0));
               return (
                 <button
                   type="button"

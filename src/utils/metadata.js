@@ -188,7 +188,10 @@ export function getSongVisualToken(seedText = '') {
 }
 
 const ITUNES_CACHE_KEY = 'im-itunes-cover-cache-v1';
+const ITUNES_BREAKER_KEY = 'im-itunes-cover-breaker-v1';
 const ITUNES_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ITUNES_CIRCUIT_COOLDOWN_MS = 10 * 60 * 1000;
+const ITUNES_MAX_CONSECUTIVE_FAILS = 3;
 const ITUNES_MAX_CACHE_ENTRIES = 550;
 const ITUNES_MIN_SCORE = 0.46;
 const STOP_WORDS = new Set([
@@ -307,18 +310,75 @@ export function getCachedTrackArtwork(track = {}) {
   return hit.url || '';
 }
 
+export function cleanItunesLookupQuery(rawTitle = '', rawArtist = '') {
+  const cleaned = cleanTrackTitle(rawTitle, rawArtist);
+  const stripExtras = (val = '') => String(val || '')
+    .replace(/[\[(][^)\]]*[\])]/g, ' ')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(EMOJI_RE, ' ')
+    .replace(/\b(video\s*song|lyric(?:al)?(?:\s*video)?|official(?:\s*(?:video|audio|lyric|channel|music))?|hd|4k|hq)\b/gi, ' ')
+    .replace(/[/&|\-–—]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  const titlePart = stripExtras(cleaned.title);
+  const firstArtist = stripExtras((cleaned.artist || '').split(',')[0] || '');
+  const combined = [titlePart, firstArtist].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+  return {
+    term: combined,
+    title: titlePart,
+    artist: firstArtist
+  };
+}
+
+function isCoverCircuitOpen() {
+  const now = Date.now();
+  if (backoffUntilTs > now) return true;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const savedUntil = Number(window.localStorage.getItem(ITUNES_BREAKER_KEY) || 0);
+      if (savedUntil > now) {
+        backoffUntilTs = savedUntil;
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+function recordCoverFailure() {
+  consecutiveErrors += 1;
+  if (consecutiveErrors >= ITUNES_MAX_CONSECUTIVE_FAILS) {
+    backoffUntilTs = Date.now() + ITUNES_CIRCUIT_COOLDOWN_MS;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try { window.localStorage.setItem(ITUNES_BREAKER_KEY, String(backoffUntilTs)); } catch {}
+    }
+  }
+}
+
+function resetCoverFailures() {
+  consecutiveErrors = 0;
+  backoffUntilTs = 0;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try { window.localStorage.removeItem(ITUNES_BREAKER_KEY); } catch {}
+  }
+}
+
 function drainCoverQueue() {
   if (activeCoverFetches >= 2 || !fetchQueue.length) return;
-  const now = Date.now();
-  if (backoffUntilTs > now) {
-    setTimeout(drainCoverQueue, Math.min(8000, backoffUntilTs - now + 40));
+  if (isCoverCircuitOpen()) {
+    // Reject queued jobs silently so callers fall back to SVG artwork
+    while (fetchQueue.length) {
+      const dropped = fetchQueue.shift();
+      dropped?.resolve?.('');
+    }
     return;
   }
   const job = fetchQueue.shift();
   if (!job) return;
   activeCoverFetches++;
-  job()
-    .catch(() => {})
+  job.run()
+    .catch(() => '')
     .finally(() => {
       activeCoverFetches = Math.max(0, activeCoverFetches - 1);
       drainCoverQueue();
@@ -328,6 +388,7 @@ function drainCoverQueue() {
 export async function lookupItunesCover(track = {}) {
   if (!track || typeof fetch !== 'function') return '';
   if (track.artwork) return track.artwork;
+  if (isCoverCircuitOpen()) return '';
   readStorageCache();
   const cacheKey = getCoverCacheKey(track);
   if (!cacheKey) return '';
@@ -340,53 +401,61 @@ export async function lookupItunesCover(track = {}) {
     return inflightCovers.get(cacheKey);
   }
 
-  const cleaned = cleanTrackTitle(track.title || track.filename || '', track.artist || '', track.album || '');
-  const queryText = [cleaned.title, cleaned.artist].filter(Boolean).join(' ').trim();
-  if (!queryText || /^untitled/i.test(queryText)) {
+  const q = cleanItunesLookupQuery(track.title || track.filename || '', track.artist || '');
+  if (!q.term || q.term.length < 3 || /^untitled/i.test(q.term)) {
     memCoverCache.set(cacheKey, { url: '', noMatch: true, ts: Date.now() });
     writeStorageCache();
     return '';
   }
 
-  const p = new Promise(resolve => {
-    fetchQueue.push(async () => {
-      try {
-        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(queryText)}&country=IN&entity=song&limit=6`;
-        const res = await fetch(url);
-        if (res.status === 429 || res.status >= 500) {
-          consecutiveErrors = Math.min(5, consecutiveErrors + 1);
-          backoffUntilTs = Date.now() + (1200 * Math.pow(2, consecutiveErrors - 1));
-          resolve('');
-          return;
-        }
-        if (!res.ok) {
-          memCoverCache.set(cacheKey, { url: '', noMatch: true, ts: Date.now() });
+  const p = new Promise((resolve) => {
+    fetchQueue.push({
+      resolve,
+      run: async () => {
+        try {
+          if (isCoverCircuitOpen()) {
+            resolve('');
+            return;
+          }
+          const params = new URLSearchParams({
+            term: q.term,
+            country: 'IN',
+            entity: 'song',
+            limit: '6'
+          });
+          const res = await fetch(`/api/itunes?${params.toString()}`);
+          if (!res.ok) {
+            if (res.status === 429 || res.status >= 500) {
+              recordCoverFailure();
+            } else {
+              memCoverCache.set(cacheKey, { url: '', noMatch: true, ts: Date.now() });
+              writeStorageCache();
+            }
+            resolve('');
+            return;
+          }
+          resetCoverFailures();
+          const json = await res.json();
+          const results = Array.isArray(json?.results) ? json.results : [];
+          let best = { score: 0, artworkUrl: '' };
+          for (const cand of results) {
+            const scored = scoreCoverMatch(q.title, q.artist, cand);
+            if (scored.score > best.score) best = scored;
+          }
+          const matchedUrl = best.score >= ITUNES_MIN_SCORE ? best.artworkUrl : '';
+          memCoverCache.set(cacheKey, {
+            url: matchedUrl,
+            noMatch: !matchedUrl,
+            ts: Date.now()
+          });
           writeStorageCache();
+          resolve(matchedUrl);
+        } catch {
+          recordCoverFailure();
           resolve('');
-          return;
+        } finally {
+          inflightCovers.delete(cacheKey);
         }
-        consecutiveErrors = 0;
-        const json = await res.json();
-        const results = Array.isArray(json?.results) ? json.results : [];
-        let best = { score: 0, artworkUrl: '' };
-        for (const cand of results) {
-          const scored = scoreCoverMatch(cleaned.title, cleaned.artist, cand);
-          if (scored.score > best.score) best = scored;
-        }
-        const matchedUrl = best.score >= ITUNES_MIN_SCORE ? best.artworkUrl : '';
-        memCoverCache.set(cacheKey, {
-          url: matchedUrl,
-          noMatch: !matchedUrl,
-          ts: Date.now()
-        });
-        writeStorageCache();
-        resolve(matchedUrl);
-      } catch {
-        consecutiveErrors = Math.min(5, consecutiveErrors + 1);
-        backoffUntilTs = Date.now() + (1000 * Math.pow(2, consecutiveErrors - 1));
-        resolve('');
-      } finally {
-        inflightCovers.delete(cacheKey);
       }
     });
     drainCoverQueue();

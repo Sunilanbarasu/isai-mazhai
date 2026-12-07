@@ -20,6 +20,8 @@ export const SongRow = memo(function SongRow({
   isPlaying = false,
   isTrash = false,
   showFolderLabel = false,
+  showOwnerBadge = false,
+  isFavourited = null,
   folderName = '',
   selectionMode = false,
   isSelected = false,
@@ -38,6 +40,8 @@ export const SongRow = memo(function SongRow({
   onClickCapture
 }) {
   const cleaned = cleanTrackTitle(song.title || song.filename, song.artist || '', song.album || '');
+  const isOwned = !song._isPublic && song._isOwner !== false;
+  const favActive = isFavourited !== null ? Boolean(isFavourited) : Boolean(song.favorite);
   const [draftTitle, setDraftTitle] = useState(song.title || cleaned.title);
   const [draftArtist, setDraftArtist] = useState(song.artist || cleaned.artist);
   const [draftAlbum, setDraftAlbum] = useState(song.album || cleaned.album);
@@ -78,13 +82,13 @@ export const SongRow = memo(function SongRow({
       onPointerCancel={onLongPressCancel}
       onClickCapture={onClickCapture}
     >
-      {selectionMode && !song._isPublic && (
+      {selectionMode && (
         <input
           className="im-song-select"
           type="checkbox"
           aria-label={`Select ${cleaned.title}`}
           checked={isSelected}
-          onChange={() => onToggleSelect?.(song.id)}
+          onChange={(e) => onToggleSelect?.(song.id, index, e.nativeEvent)}
         />
       )}
 
@@ -144,14 +148,22 @@ export const SongRow = memo(function SongRow({
         <div className="songinfo">
           <div className="im-song-title-line">
             <b title={song.title || song.filename}>{cleaned.title}</b>
+            {(showOwnerBadge || !isOwned) && (
+              <span className="im-owner-pill" title={song.owner_display_name || (isOwned ? 'Shared by you' : 'Shared song')}>
+                {song.owner_display_name || (isOwned ? 'Shared by you' : 'Community')}
+              </span>
+            )}
+            {isOwned && song.is_shared && !showOwnerBadge && (
+              <span className="im-owner-pill is-shared-tag" title="Visible to signed-in users">Shared</span>
+            )}
             {isActive && <span className="im-playing-pill">{isPlaying ? 'Playing' : 'Paused'}</span>}
           </div>
-          {(metaArtist || cleaned.album || (showFolderLabel && !song._isPublic) || (view === 'list' && song.created_at)) && (
+          {(metaArtist || cleaned.album || (showFolderLabel && isOwned) || (view === 'list' && song.created_at)) && (
             <small>
               {metaArtist}
               {cleaned.album ? `${metaArtist ? ' \u00b7 ' : ''}${cleaned.album}` : ''}
-              {showFolderLabel && !song._isPublic ? `${(metaArtist || cleaned.album) ? ' \u00b7 ' : ''}${folderName || 'Unfiled'}` : ''}
-              {view === 'list' && song.created_at ? `${(metaArtist || cleaned.album || (showFolderLabel && !song._isPublic)) ? ' \u00b7 ' : ''}${formatShortDate(song.created_at)}` : ''}
+              {showFolderLabel && isOwned ? `${(metaArtist || cleaned.album) ? ' \u00b7 ' : ''}${folderName || 'Unfiled'}` : ''}
+              {view === 'list' && song.created_at ? `${(metaArtist || cleaned.album || (showFolderLabel && isOwned)) ? ' \u00b7 ' : ''}${formatShortDate(song.created_at)}` : ''}
             </small>
           )}
         </div>
@@ -174,7 +186,7 @@ export const SongRow = memo(function SongRow({
         </div>
       ) : (
         <div className="im-song-row-btns">
-          {!song._isPublic && !isEditingInline && (
+          {isOwned && !isEditingInline && (
             <button
               type="button"
               className="iconbtn im-row-hover-btn"
@@ -185,25 +197,23 @@ export const SongRow = memo(function SongRow({
               <Pencil size={15} />
             </button>
           )}
-          {!song._isPublic && (
-            <button
-              type="button"
-              key={`heart-${heartBurstKey}-${unloveKey}`}
-              className={`iconbtn im-heart-btn ${song.favorite ? 'liked' : ''} ${heartBurstKey > 0 ? 'is-bursting' : ''} ${unloveKey > 0 && !song.favorite ? 'is-unliking' : ''}`}
-              onClick={() => {
-                if (!song.favorite) setHeartBurstKey((k) => k + 1);
-                else setUnloveKey((k) => k + 1);
-                onToggleFav?.(song);
-              }}
-              title={song.favorite ? 'Remove from Favourites' : 'Add to Favourites'}
-              aria-label="Favourite"
-            >
-              <Heart size={18} fill={song.favorite ? 'currentColor' : 'none'} />
-              <span className="im-heart-particles" aria-hidden="true">
-                <i /><i /><i /><i />
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            key={`heart-${heartBurstKey}-${unloveKey}`}
+            className={`iconbtn im-heart-btn ${favActive ? 'liked' : ''} ${heartBurstKey > 0 ? 'is-bursting' : ''} ${unloveKey > 0 && !favActive ? 'is-unliking' : ''}`}
+            onClick={() => {
+              if (!favActive) setHeartBurstKey((k) => k + 1);
+              else setUnloveKey((k) => k + 1);
+              onToggleFav?.(song);
+            }}
+            title={favActive ? 'Remove from Favourites' : 'Add to Favourites'}
+            aria-label="Favourite"
+          >
+            <Heart size={18} fill={favActive ? 'currentColor' : 'none'} />
+            <span className="im-heart-particles" aria-hidden="true">
+              <i /><i /><i /><i />
+            </span>
+          </button>
           <button
             type="button"
             className="iconbtn"
