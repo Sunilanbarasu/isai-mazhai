@@ -9,7 +9,8 @@ import {
   Volume2, VolumeX, Download, Home, Compass, User, LayoutGrid, List,
   Maximize2, Keyboard, PanelLeftClose, PanelLeftOpen, GripVertical,
   CheckCircle2, AlertCircle, Info, Sparkles, SlidersHorizontal, BarChart3,
-  FolderOpen, Radio, Users, Share2, Lock, FolderInput, ListPlus
+  FolderOpen, Radio, Users, Share2, Lock, FolderInput, ListPlus,
+  Copy, Folder, FolderPlus, FolderMinus, HardDriveDownload, Link2, ListStart
 } from 'lucide-react';
 import './design-tokens.css';
 import './style.css';
@@ -20,10 +21,12 @@ import {
   formatDuration, formatShortDate
 } from './UiKit.jsx';
 import { SongRow, VirtualSongList } from './components/SongRow.jsx';
+import NativeAd from './components/NativeAd.jsx';
+import BannerAd from './components/BannerAd.jsx';
 import { EqualizerBars } from './components/Primitives.jsx';
 import {
   cleanTrackTitle, extractId3FromFile, cacheLocalTrackArtwork, loadLocalArtworkUrlMap,
-  getCachedTrackArtwork, lookupItunesCover, formatDisplayName
+  getCachedTrackArtwork, lookupItunesCover, formatDisplayName, parseSongArtists
 } from './utils/metadata.js';
 import {
   setMotionHubMode, setFpsDowngradeHandler, isLowSpecDevice,
@@ -36,6 +39,9 @@ import { resolveArchivePlaybackUrl } from './providers/musicProviders.js';
 import {
   splitAccessibleSongs, isSongFavouritedByUser, getSongsForView, getLibraryCounts
 } from './utils/libraryCounts.js';
+import {
+  computeContextMenuPosition, removeUnreferencedStorageObjects, buildSongShareUrl
+} from './utils/contextMenuUtils.js';
 
 function formatTime(value) {
   if (!Number.isFinite(value)) return '0:00';
@@ -322,6 +328,19 @@ function App(){
   const [bulkProgress,setBulkProgress]=useState(null);
 
   const lastSelectedIndexRef=useRef(null);
+
+  const [copyPicker,setCopyPicker]=useState(null);
+  const [copyPickerSearch,setCopyPickerSearch]=useState('');
+  const [inlineCreateName,setInlineCreateName]=useState('');
+  const [inlineCreateBusy,setInlineCreateBusy]=useState(false);
+  const [menuExpandedArtists,setMenuExpandedArtists]=useState(false);
+  const [menuPos,setMenuPos]=useState({left:12,top:12,maxHeight:500});
+  const [menuFadeBottom,setMenuFadeBottom]=useState(false);
+  const contextMenuRef=useRef(null);
+  const menuScrollRef=useRef(null);
+  const menuTriggerRef=useRef(null);
+  const menuSwipeRef=useRef(null);
+  const copySwipeRef=useRef(null);
 
   const [folders,setFolders]=useState([]);
 
@@ -721,6 +740,7 @@ function App(){
       setOnlineMusicOpen(false);
       setJamOpen(false);
       setAddSongsOpen(false);
+      setContextMenu(null);
       if(page!=='library'){
         setSelectedSongIds([]);
         setSelectionMode(false);
@@ -740,21 +760,41 @@ function App(){
       e.preventDefault();
       e.stopPropagation();
     }
-    const vw=window.innerWidth||1200;
-    const vh=window.innerHeight||800;
-    const clientX=e?.clientX ?? Math.round(vw/2);
-    const clientY=e?.clientY ?? Math.round(vh/2);
-    const x=Math.max(10,Math.min(clientX,vw-238));
-    const y=Math.max(10,Math.min(clientY,vh-340));
+    const trigger=e?.currentTarget||(typeof document!=='undefined'?document.activeElement:null);
+    menuTriggerRef.current=trigger;
+    const vw=typeof window!=='undefined'?window.innerWidth||1200:1200;
+    const vh=typeof window!=='undefined'?window.innerHeight||800:800;
+    const anchorRect=(e?.type==='click'&&trigger?.getBoundingClientRect)?trigger.getBoundingClientRect():null;
+    const clientX=Number.isFinite(e?.clientX)&&e.clientX>0?e.clientX:(anchorRect?anchorRect.left:Math.round(vw/2));
+    const clientY=Number.isFinite(e?.clientY)&&e.clientY>0?e.clientY:(anchorRect?anchorRect.bottom:Math.round(vh/2));
+    const initialPos=computeContextMenuPosition({
+      clientX,
+      clientY,
+      anchorRect,
+      menuWidth:256,
+      menuHeight:420,
+      viewportWidth:vw,
+      viewportHeight:vh
+    });
+    setMenuPos(initialPos);
+    setMenuExpandedArtists(false);
     setMenuSong(null);
-    setContextMenu({type,target,x,y});
+    setContextMenu({type,target,x:initialPos.left,y:initialPos.top,clientX,clientY,anchorRect});
   }
 
   const miniSwipeRef=useRef(null);
   const [miniDragY,setMiniDragY]=useState(0);
 
-  function closeContextMenu(){
+  function closeContextMenu(restoreFocus=true){
     setContextMenu(null);
+    setMenuExpandedArtists(false);
+    setMenuFadeBottom(false);
+    if(restoreFocus && menuTriggerRef.current && typeof menuTriggerRef.current.focus==='function'){
+      const trig=menuTriggerRef.current;
+      requestAnimationFrame(()=>{
+        try{if(document.contains(trig))trig.focus();}catch{}
+      });
+    }
   }
 
   const [installPrompt,setInstallPrompt]=useState(null);
@@ -6027,6 +6067,8 @@ const heading=folder==='shared'?'Shared Library'
             );
           })()}
 
+          <NativeAd />
+
           {busy && visible.length===0 ? (
             <SkeletonRows count={6}/>
           ) : (
@@ -6393,7 +6435,7 @@ const heading=folder==='shared'?'Shared Library'
         )}
       </div>}
 
-      {current&&<PlayerErrorBoundary onReset={()=>stopAllPlayback(true)}><div className="im-mini-dock"><nav
+      <div className="im-mini-dock">{current&&<PlayerErrorBoundary onReset={()=>stopAllPlayback(true)}><nav
         ref={miniPlayerRef}
         className={`im-mini-player ${playing?'is-playing':'is-idle'} ${miniDragY?'is-swiping':''}`}
         style={{
@@ -6483,7 +6525,9 @@ const heading=folder==='shared'?'Shared Library'
             <X size={18}/>
           </button>
         </div>
-      </nav></div></PlayerErrorBoundary>}
+      </nav></PlayerErrorBoundary>}
+      <BannerAd />
+      </div>
 
     <Suspense fallback={null}>
       {commandOpen&&<CommandPalette
