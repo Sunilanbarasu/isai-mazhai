@@ -28,6 +28,38 @@ export class LazyErrorBoundary extends Component {
   }
 }
 
+export class PlayerErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected player render error.' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="im-mini-dock" role="alert">
+          <div className="im-mini-player im-glass im-player-fallback">
+            <span>Player error &mdash; Reload player</span>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                this.setState({ hasError: false, errorMessage: '' });
+                this.props.onReset?.();
+              }}
+            >
+              Reload player
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export const ACCENT_PRESETS = {
   sunset: { primary: '#8B5CF6', secondary: '#EC4899', glow: 'rgba(236, 72, 153, 0.36)' },
   indigo: { primary: '#6366F1', secondary: '#22D3EE', glow: 'rgba(99, 102, 241, 0.36)' },

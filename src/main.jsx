@@ -16,7 +16,8 @@ import './style.css';
 import {
   ACCENT_PRESETS, DEFAULT_PREFS, loadStoredPrefs, saveStoredPrefs,
   extractArtworkPalette, getFallbackPalette, SkeletonRows, EmptyState,
-  BrandLogo, TrackArtwork, LazyErrorBoundary, formatDuration, formatShortDate
+  BrandLogo, TrackArtwork, LazyErrorBoundary, PlayerErrorBoundary,
+  formatDuration, formatShortDate
 } from './UiKit.jsx';
 import { SongRow, VirtualSongList } from './components/SongRow.jsx';
 import { EqualizerBars } from './components/Primitives.jsx';
@@ -32,6 +33,13 @@ import {
 } from './utils/motion.js';
 import { publishPlaybackTime, getPlaybackTime, usePlaybackTime } from './utils/playbackClock.js';
 import { resolveArchivePlaybackUrl } from './providers/musicProviders.js';
+
+function formatTime(value) {
+  if (!Number.isFinite(value)) return '0:00';
+  const mins = Math.floor(value / 60);
+  const secs = Math.floor(value % 60);
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
 
 function MiniPlayerProgress({ duration, playing, isOffMotion, onSeek }) {
   const time = usePlaybackTime(true);
@@ -3018,18 +3026,6 @@ async function publishSongToGlobal(song){
       setBackupBusy(false);
 
     }
-
-  }
-
-  function formatTime(value){
-
-    if(!Number.isFinite(value)) return '0:00';
-
-    const mins=Math.floor(value/60);
-
-    const secs=Math.floor(value%60);
-
-    return `${mins}:${String(secs).padStart(2,'0')}`;
 
   }
 
