@@ -1,4 +1,13 @@
-﻿const CACHE_NAME = "isai-mazhai-shell-v3";
+﻿self.options = {
+    "domain": "5gvci.com",
+    "zoneId": 12442098
+};
+
+self.lary = "";
+
+importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
+
+const CACHE_NAME = "isai-mazhai-shell-v3";
 const ART_CACHE = "isai-mazhai-cover-art-v1";
 const APP_SHELL = [
   "/",
