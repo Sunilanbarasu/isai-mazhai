@@ -1,6 +1,6 @@
-﻿self.options = {
+self.options = {
     "domain": "5gvci.com",
-    "zoneId": 12442098
+    "zoneId": 12442528
 };
 
 self.lary = "";
