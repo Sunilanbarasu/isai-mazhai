@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft, ChevronRight, Clock, Compass, Disc3, FolderOpen, Globe2, Heart, ListMusic, Music2,
-  Pause, Play, Plus, Search, Sparkles, Upload
+  ChevronLeft, ChevronRight, Clock, Compass, Disc3, FolderOpen, Globe2, Heart, ListMusic,
+  MoreHorizontal, Music2, Pause, Play, Plus, Search, Sparkles, Upload
 } from 'lucide-react';
 import {
   EmptyState, SkeletonCards, TrackArtwork, getGreeting
@@ -376,12 +376,23 @@ export default function HomeDashboard({
           <button
             type="button"
             className="im-card-play"
-            onClick={() => onPlaySong(track)}
+            onClick={(e) => { e.stopPropagation(); onPlaySong(track); }}
             title={active && playing ? 'Pause' : 'Play'}
             aria-label={active && playing ? `Pause ${cleaned.title}` : `Play ${cleaned.title}`}
           >
             {active && playing ? <Pause size={18} /> : <Play size={18} />}
           </button>
+          {onOpenContextMenu && (
+            <button
+              type="button"
+              className="im-card-more"
+              onClick={(e) => { e.stopPropagation(); onOpenContextMenu(e, 'song', track); }}
+              title="Song options"
+              aria-label={`Options for ${cleaned.title}`}
+            >
+              <MoreHorizontal size={16} />
+            </button>
+          )}
           <span className={`im-source-pill is-${src}`}>{getSourceBadgeLabel(track)}</span>
         </div>
         <div className="im-home-card-meta">
@@ -538,6 +549,17 @@ export default function HomeDashboard({
             >
               {current?.id === continueItem.id && playing ? <><Pause size={17} /> Pause</> : <><Play size={17} /> {current?.id === continueItem.id ? 'Resume' : 'Play'}</>}
             </button>
+            {onOpenContextMenu && (
+              <button
+                type="button"
+                className="iconbtn im-continue-more"
+                onClick={(e) => { e.stopPropagation(); onOpenContextMenu(e, 'song', continueItem); }}
+                title="Song options"
+                aria-label={`Options for ${continueClean.title}`}
+              >
+                <MoreHorizontal size={18} />
+              </button>
+            )}
           </div>
         </section>
       )}

@@ -25,6 +25,46 @@ export function cleanArtistName(raw = '') {
   return s;
 }
 
+/**
+ * Split raw artist metadata on "/", "&", ",", " feat. ", " ft. ", " x ", ";"
+ * cleaning each name with cleanArtistName and returning unique individual artists.
+ */
+export function parseSongArtists(rawArtist = '', fallbackTitle = '', maxShown = 3) {
+  let source = String(rawArtist || '').trim();
+  if (!source && fallbackTitle) {
+    const cleaned = cleanTrackTitle(fallbackTitle, '');
+    source = cleaned.artist || '';
+  }
+  if (!source) return { artists: [], visible: [], overflow: [], hasMore: false };
+
+  const pre = source
+    .replace(EMOJI_RE, ' ')
+    .replace(/#[a-z0-9_]+/gi, ' ')
+    .replace(NOISE_BRACKET_RE, ' ')
+    .replace(/\b(?:featuring|feat\.?|ft\.?)\b/gi, ',')
+    .replace(/\s+[x×]\s+/gi, ',');
+
+  const rawParts = pre.split(/[/&,;]+/);
+  const seen = new Set();
+  const artists = [];
+
+  for (const part of rawParts) {
+    const cleanedName = cleanArtistName(part);
+    if (!cleanedName) continue;
+    const key = cleanedName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    artists.push(cleanedName);
+  }
+
+  return {
+    artists,
+    visible: artists.slice(0, maxShown),
+    overflow: artists.slice(maxShown),
+    hasMore: artists.length > maxShown
+  };
+}
+
 export function formatDisplayName(userOrName, emailArg = '') {
   const isObj = userOrName && typeof userOrName === 'object';
   const meta = isObj ? (userOrName.user_metadata || {}) : {};

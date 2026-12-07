@@ -219,7 +219,10 @@ export const SongRow = memo(function SongRow({
             className="iconbtn"
             title="Song options"
             aria-label={`Options for ${cleaned.title}`}
-            onClick={(e) => onOpenContextMenu?.(e, song)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenContextMenu?.(e, song);
+            }}
           >
             <MoreHorizontal size={18} />
           </button>

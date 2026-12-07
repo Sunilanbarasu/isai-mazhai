@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown, ChevronUp, Disc3, GripVertical, Heart, Languages, ListMusic, ListPlus,
-  Mic2, Pause, Play, Plus, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
+  Mic2, MoreHorizontal, Pause, Play, Plus, Repeat, Repeat1, Shuffle, SkipBack, SkipForward,
   Volume2, VolumeX, X
 } from 'lucide-react';
 import { TrackArtwork, formatDuration } from './UiKit.jsx';
@@ -51,7 +51,8 @@ export default function NowPlayingOverlay({
   onClearQueue,
   onShuffleQueue,
   onEditLyrics,
-  onOpenYouTubeVideo
+  onOpenYouTubeVideo,
+  onOpenContextMenu
 }) {
   const [lyricsOpen, setLyricsOpen] = useState(Boolean(showLyricsByDefault));
   const [transliterate, setTransliterate] = useState(false);
@@ -597,6 +598,17 @@ export default function NowPlayingOverlay({
                   <Heart size={22} fill={current.favorite ? 'currentColor' : 'none'} />
                 </button>
               )}
+              {onOpenContextMenu && (
+                <button
+                  type="button"
+                  className="im-np-fav"
+                  onClick={(e) => { e.stopPropagation(); onOpenContextMenu(e, 'song', current); }}
+                  title="Song options"
+                  aria-label={`More actions for ${cleanedMeta.title}`}
+                >
+                  <MoreHorizontal size={21} />
+                </button>
+              )}
             </div>
 
             <div className="im-np-seek">
@@ -852,6 +864,7 @@ export default function NowPlayingOverlay({
                       setDragIdx(null);
                       setDragOverIdx(null);
                     }}
+                    onContextMenu={onOpenContextMenu ? (e) => onOpenContextMenu(e, 'queue', { item: s, index: i }) : undefined}
                   >
                     <span className="im-q-grip" aria-hidden="true"><GripVertical size={14} /></span>
                     <button

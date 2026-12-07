@@ -453,7 +453,17 @@ export default function GlobalSearch({
           <button
             type="button"
             className="iconbtn im-search-more-btn"
-            onClick={() => setOpenRowMenuId(id => (id === `${keyPrefix}-${item.id}` ? null : `${keyPrefix}-${item.id}`))}
+            onClick={e => {
+              e.stopPropagation();
+              if (onOpenContextMenu) {
+                const targetItem = (item.source === 'audius' && audiusElig?.eligible && audiusActions?.onSave)
+                  ? { ...item, _onSaveAudius: () => audiusActions.onSave(item), _isSavedAudius: isSaved, _isSavingAudius: isSaving }
+                  : item;
+                onOpenContextMenu(e, 'song', targetItem);
+                return;
+              }
+              setOpenRowMenuId(id => (id === `${keyPrefix}-${item.id}` ? null : `${keyPrefix}-${item.id}`));
+            }}
             title="More options"
             aria-label={`More options for ${cleaned.title}`}
             aria-expanded={openRowMenuId === `${keyPrefix}-${item.id}`}
