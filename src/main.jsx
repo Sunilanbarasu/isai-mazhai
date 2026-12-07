@@ -21,8 +21,6 @@ import {
   formatDuration, formatShortDate
 } from './UiKit.jsx';
 import { SongRow, VirtualSongList } from './components/SongRow.jsx';
-import NativeAd from './components/NativeAd.jsx';
-import BannerAd from './components/BannerAd.jsx';
 import { EqualizerBars } from './components/Primitives.jsx';
 import {
   cleanTrackTitle, extractId3FromFile, cacheLocalTrackArtwork, loadLocalArtworkUrlMap,
@@ -6067,8 +6065,6 @@ const heading=folder==='shared'?'Shared Library'
             );
           })()}
 
-          <NativeAd />
-
           {busy && visible.length===0 ? (
             <SkeletonRows count={6}/>
           ) : (
@@ -6435,7 +6431,7 @@ const heading=folder==='shared'?'Shared Library'
         )}
       </div>}
 
-      <div className="im-mini-dock">{current&&<PlayerErrorBoundary onReset={()=>stopAllPlayback(true)}><nav
+      {current&&<PlayerErrorBoundary onReset={()=>stopAllPlayback(true)}><div className="im-mini-dock"><nav
         ref={miniPlayerRef}
         className={`im-mini-player ${playing?'is-playing':'is-idle'} ${miniDragY?'is-swiping':''}`}
         style={{
@@ -6525,9 +6521,7 @@ const heading=folder==='shared'?'Shared Library'
             <X size={18}/>
           </button>
         </div>
-      </nav></PlayerErrorBoundary>}
-      <BannerAd />
-      </div>
+      </nav></div></PlayerErrorBoundary>}
 
     <Suspense fallback={null}>
       {commandOpen&&<CommandPalette

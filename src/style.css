@@ -9942,31 +9942,9 @@ button.primary:hover {
   left: var(--sidebar-w, 245px);
   right: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  justify-content: center;
   pointer-events: none;
   z-index: 60;
-}
-
-.im-banner-ad-wrap {
-  pointer-events: auto;
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  max-width: 468px;
-  margin: 0 auto;
-}
-
-.im-native-ad {
-  width: 100%;
-  margin: 0 0 12px;
-}
-
-@media (max-width: 479px) {
-  .im-banner-ad-wrap {
-    display: none !important;
-  }
 }
 
 .im-mini-dock .im-mini-player {
