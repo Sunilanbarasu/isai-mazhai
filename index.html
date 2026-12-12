@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head>
-    <script src="https://quge5.com/88/tag.min.js" data-zone="321774" async data-cfasync="false"></script><meta charset="UTF-8"/><meta name="description" content="Isai Mazhai – your personal cloud music library"/><title>Isai Mazhai • இசை மழை</title><!-- ISAI-HEAD-START -->
+<meta charset="UTF-8"/><meta name="description" content="Isai Mazhai – your personal cloud music library"/><title>Isai Mazhai • இசை மழை</title><!-- ISAI-HEAD-START -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -8,37 +8,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
-<meta name="theme-color" content="#0A0612" />
+<meta name="theme-color" content="#0B0E1D" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <!-- ISAI-HEAD-END -->
-</head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script><!-- ISAI-JS-START -->
-<script>
-(function(){
-  var b=document.createElement('button');
-  b.className='im-menu-btn'; b.type='button'; b.setAttribute('aria-label','Menu');
-  b.innerHTML='<span></span><span></span><span></span>';
-  document.body.appendChild(b);
-  b.addEventListener('click',function(){document.body.classList.toggle('nav-open');});
-  document.addEventListener('click',function(e){
-    if(!document.body.classList.contains('nav-open'))return;
-    var t=e.target; if(t.closest('.im-menu-btn'))return;
-    if(!t.closest('.sidebar')||t.closest('.folder-item,.playlist-item,.playlist-name,.im-add-songs-nav'))
-      document.body.classList.remove('nav-open');
-  });
-})();
-</script>
-<!-- ISAI-JS-END -->
-
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('/sw.js')
-      .catch(function (error) {
-        console.error('PWA service worker registration failed:', error);
-      });
-  });
-}
-</script>
+</head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script>
 </body></html>

@@ -61,7 +61,7 @@ export class PlayerErrorBoundary extends Component {
 }
 
 export const ACCENT_PRESETS = {
-  sunset: { primary: '#8B5CF6', secondary: '#EC4899', glow: 'rgba(236, 72, 153, 0.36)' },
+  sunset: { primary: '#6352FF', secondary: '#8B5CF6', glow: 'rgba(99, 82, 255, 0.36)' },
   indigo: { primary: '#6366F1', secondary: '#22D3EE', glow: 'rgba(99, 102, 241, 0.36)' },
   blue: { primary: '#38BDF8', secondary: '#14B8A6', glow: 'rgba(56, 189, 248, 0.35)' },
   violet: { primary: '#8b5cf6', secondary: '#ec4899', glow: 'rgba(139, 92, 246, 0.35)' },

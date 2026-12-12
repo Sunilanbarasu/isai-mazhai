@@ -1,13 +1,4 @@
-self.options = {
-    "domain": "5gvci.com",
-    "zoneId": 12442528
-};
-
-self.lary = "";
-
-importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
-
-const CACHE_NAME = "isai-mazhai-shell-v3";
+const CACHE_NAME = "isai-mazhai-shell-v4";
 const ART_CACHE = "isai-mazhai-cover-art-v1";
 const APP_SHELL = [
   "/",
@@ -24,7 +15,6 @@ self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(APP_SHELL).catch(() => {}))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -35,7 +25,6 @@ self.addEventListener("activate", event => {
       .then(keys => Promise.all(
         keys.filter(key => !keep.has(key)).map(key => caches.delete(key))
       ))
-      .then(() => self.clients.claim())
   );
 });
 
@@ -44,7 +33,7 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
 
-  // Cache cover art (Spotify-like stale-while-revalidate for artwork images)
+  // Cache cover art (stale-while-revalidate for artwork images)
   if (
     request.destination === "image" &&
     (url.origin === self.location.origin ||

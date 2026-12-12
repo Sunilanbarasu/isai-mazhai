@@ -67,14 +67,12 @@ export const SongRow = memo(function SongRow({
     }
   }, [isEditingInline, song.id, song.title, song.artist, song.album]);
 
-  const staggerIdx = index < 8 ? index : -1;
   const metaArtist = cleaned.artist;
 
   return (
     <div
       data-song-id={song.id}
-      className={`song ${staggerIdx >= 0 ? 'im-row-enter' : ''} ${view === 'grid' ? 'is-grid-card' : 'is-list-row'} ${isActive ? 'active is-playing-row' : ''} ${isActive && isPlaying ? 'is-actively-playing' : ''}`}
-      style={staggerIdx >= 0 ? { '--stagger': staggerIdx } : undefined}
+      className={`song ${view === 'grid' ? 'is-grid-card' : 'is-list-row'} ${isActive ? 'active is-playing-row' : ''} ${isActive && isPlaying ? 'is-actively-playing' : ''}`}
       onContextMenu={(e) => onOpenContextMenu?.(e, song)}
       onPointerDown={(e) => onLongPressStart?.(e, song)}
       onPointerUp={onLongPressCancel}

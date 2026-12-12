@@ -13,25 +13,26 @@
   --player-h: 0px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
-  /* Core Surfaces — Monsoon Sunset (Plum-Black) */
-  --bg: #0A0612;
-  --surface: #120B20;
-  --surface-2: #1A1030;
-  --surface-3: #241743;
-  --glass-bg: rgba(18, 11, 32, 0.8);
-  --glass-bg-strong: rgba(10, 6, 18, 0.94);
-  --glass-solid: #120B20;
+  /* Unified Dark Palette — Deep Navy / Violet with Purple-Blue Accent (WCAG AA >= 4.5:1) */
+  --background: #0B0E1D;
+  --bg: var(--background);
+  --surface: #12172E;
+  --surface-2: #1A2140;
+  --surface-3: #222B52;
+  --glass-bg: rgba(18, 23, 46, 0.84);
+  --glass-bg-strong: rgba(11, 14, 29, 0.95);
+  --glass-solid: var(--surface);
 
   /* Borders & Elevation */
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border: rgba(203, 213, 255, 0.12);
+  --border-strong: rgba(203, 213, 255, 0.22);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 
   /* Typography */
-  --text: #F5F0FF;
-  --text-muted: #B6A9D6;
-  --muted: #B6A9D6;
-  --text-faint: #988AB8;
+  --text: #F4F5FF;
+  --text-muted: #B2B8D6;
+  --muted: var(--text-muted);
+  --text-faint: #9BA2C4;
   --font-sans: 'DM Sans', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Type Scale */
@@ -42,40 +43,46 @@
   --text-xl: 28px;
   --text-2xl: 40px;
 
-  /* 8px Spacing Scale */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
+  /* Spacing Scale (4 / 8 / 12 / 16 / 24) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --sp-1: var(--space-1);
+  --sp-2: var(--space-2);
+  --sp-3: var(--space-3);
+  --sp-4: var(--space-4);
   --sp-5: 20px;
-  --sp-6: 24px;
+  --sp-6: var(--space-5);
   --sp-7: 32px;
   --sp-8: 44px;
 
-  /* Palette Accents — Monsoon Sunset */
-  --accent-1: #8B5CF6;
-  --accent-2: #EC4899;
-  --accent-3: #F59E0B;
-  --accent-4: #14B8A6;
-  --accent-5: #38BDF8;
-  --grad-primary: linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%);
-  --grad-cool: linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%);
-  /* WCAG AA >= 4.5:1 gradient for white text pills/buttons (violet->magenta, no orange) */
-  --grad-pill: linear-gradient(135deg, #6D28D9 0%, #BE185D 100%);
+  /* Unified Purple-Blue Accent System (WCAG AA checked) */
+  --accent: #6352FF;
+  --accent-hover: #5240E8;
+  --accent-fg: #A59EFF;
+  --accent-1: var(--accent);
+  --accent-2: #8B5CF6;
+  --accent-3: #A78BFA;
+  --accent-4: #38BDF8;
+  --accent-5: #818CF8;
+  --grad-primary: linear-gradient(135deg, #6352FF 0%, #8B5CF6 100%);
+  --grad-cool: linear-gradient(135deg, #6352FF 0%, #38BDF8 100%);
+  --grad-pill: linear-gradient(135deg, #5240E8 0%, #6D28D9 100%);
 
-  --accent: var(--accent-1);
   --accent-gradient: var(--grad-primary);
-  --accent-glow: rgba(236, 72, 153, 0.36);
+  --accent-glow: rgba(99, 82, 255, 0.36);
   --love: #FB7185;
   --warm: #F59E0B;
   --success: #34D399;
   --danger: #F87171;
 
-  /* Section Tints (2-hue scoped defaults) */
-  --sec-a: #8B5CF6;
-  --sec-b: #EC4899;
-  --sec-a-aa: #6D28D9;
-  --sec-b-aa: #BE185D;
+  /* Section Tints (purple-blue family) */
+  --sec-a: #6352FF;
+  --sec-b: #8B5CF6;
+  --sec-a-aa: #5240E8;
+  --sec-b-aa: #6D28D9;
   --sec-grad: linear-gradient(135deg, var(--sec-a), var(--sec-b));
   --sec-pill-grad: linear-gradient(135deg, var(--sec-a-aa), var(--sec-b-aa));
 

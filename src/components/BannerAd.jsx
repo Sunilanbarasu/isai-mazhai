@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ADS_ENABLED } from '../config/ads.js';
 
 const BANNER_SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"/><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent;}</style></head><body><script>atOptions = {'key':'82f8402632b7d8cccebe19e302de25f0','format':'iframe','height':60,'width':468,'params':{}};</script><script src="https://bauval.org/22/82f8402632b7d8cccebe19e302de25f0"></script></body></html>`;
 
@@ -8,6 +9,7 @@ export default function BannerAd() {
   ));
 
   useEffect(() => {
+    if (!ADS_ENABLED) return undefined;
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
     const mq = window.matchMedia('(min-width: 480px)');
     const sync = () => setWideEnough(mq.matches);
@@ -20,7 +22,7 @@ export default function BannerAd() {
     return () => mq.removeListener(sync);
   }, []);
 
-  if (!wideEnough) return null;
+  if (!ADS_ENABLED || !wideEnough) return null;
 
   return (
     <div className="im-banner-ad-wrap">
