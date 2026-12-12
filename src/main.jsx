@@ -126,12 +126,60 @@ function readCachedSupabaseSession() {
       if (!raw) continue;
       const parsed = JSON.parse(raw);
       const candidate = parsed?.currentSession || parsed;
-      if (candidate?.access_token && candidate?.user?.id) {
+      if (
+        candidate &&
+        typeof candidate.access_token === 'string' &&
+        candidate.user &&
+        typeof candidate.user.id === 'string'
+      ) {
         return candidate;
       }
     }
   } catch {}
   return null;
+}
+
+class RootErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || 'Unexpected startup error.' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="im-boot-shell" role="alert">
+          <BrandLogo size={64} />
+          <strong>Something went wrong</strong>
+          <small style={{ color: '#B2B8D6', maxWidth: 320 }}>{this.state.message}</small>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+            <button type="button" className="im-boot-btn" onClick={() => window.location.reload()}>
+              Reload App
+            </button>
+            <button
+              type="button"
+              className="im-boot-btn"
+              style={{ background: '#1A2140', border: '1px solid rgba(255,255,255,0.2)' }}
+              onClick={() => {
+                try {
+                  if (typeof window.__imClearAndReload === 'function') {
+                    window.__imClearAndReload();
+                    return;
+                  }
+                } catch {}
+                window.location.reload();
+              }}
+            >
+              Clear Cache &amp; Reload
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 const audioTypes = new Set(['mp3','m4a','aac','wav','flac','ogg','opus']);
@@ -5047,7 +5095,7 @@ const heading=folder==='shared'?'Shared Library'
 
           <div className="im-guest-brand">
 
-            <BrandLogo size={42}/>
+            <BrandLogo size={44} animated={!motion.isOff}/>
 
             <div><b>ISAI <em>MAZHAI</em></b><small>Global Music Library</small></div>
 
@@ -5203,7 +5251,7 @@ const heading=folder==='shared'?'Shared Library'
 
       <section className="auth-card">
 
-        <div className="auth-logo"><BrandLogo size={48}/><div><span>ISAI</span> <b>MAZHAI</b><small>YOUR PERSONAL MUSIC CLOUD</small></div></div>
+        <div className="auth-logo"><BrandLogo size={54} animated={!motion.isOff}/><div><span>ISAI</span> <b>MAZHAI</b><small>YOUR PERSONAL MUSIC CLOUD</small></div></div>
 
         <div className="auth-art"><div className="art-circle circle-one"></div><div className="art-circle circle-two"></div><div className="art-note">{'\u266B'}</div><div className="art-wave"></div><div className="art-wave wave-two"></div></div>
 
@@ -5611,7 +5659,7 @@ const heading=folder==='shared'?'Shared Library'
             {prefs.sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
           </button>
           <div className="brand small im-header-brand">
-            <BrandLogo size={34} playing={playing&&!motion.isOff}/>
+            <BrandLogo size={36} playing={playing&&!motion.isOff} animated={!motion.isOff}/>
             <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
             {playing&&!motion.isOff&&<EqualizerBars playing size="sm" className="im-logo-eq"/>}
           </div>
@@ -5697,7 +5745,7 @@ const heading=folder==='shared'?'Shared Library'
             {!isMobileDrawerViewport&&<span className="im-sidebar-active-pill" aria-hidden="true"/>}
             <div className="sidebar-brand">
               <div className="brand small">
-                <BrandLogo size={32}/>
+                <BrandLogo size={34} animated={!motion.isOff}/>
                 <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
               </div>
               <button type="button" className="iconbtn im-drawer-close" onClick={()=>setMobileNavOpen(false)} aria-label="Close navigation menu">
@@ -7428,7 +7476,15 @@ const heading=folder==='shared'?'Shared Library'
 
 loadSitewideAds();
 
-createRoot(document.getElementById('root')).render(<App/>);
+if(typeof window!=='undefined'){
+  window.__imBooted=true;
+}
+
+createRoot(document.getElementById('root')).render(
+  <RootErrorBoundary>
+    <App/>
+  </RootErrorBoundary>
+);
 
 if(typeof window!=='undefined'){
   window.addEventListener('vite:preloadError',event=>{
@@ -7436,7 +7492,11 @@ if(typeof window!=='undefined'){
       if(!sessionStorage.getItem('im-preload-retried')){
         sessionStorage.setItem('im-preload-retried','1');
         event.preventDefault();
-        window.location.reload();
+        if(typeof window.__imClearAndReload==='function'){
+          window.__imClearAndReload();
+        }else{
+          window.location.reload();
+        }
       }
     }catch{}
   });

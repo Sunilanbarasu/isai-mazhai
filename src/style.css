@@ -5647,23 +5647,90 @@ aside.sidebar .im-add-songs-nav:hover {
   color: #ffffff;
 }
 
-/* Brand Logo (Monsoon Sunset rounded square + raindrop note) */
+/* 3D Animated Brand Logo (Studio Glass Squircle + Floating Pearl Note & Crystal Raindrop) */
 .im-brand-logo {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  box-shadow: 0 8px 22px rgba(255, 59, 127, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
+  overflow: hidden;
+  perspective: 420px;
+  transform-style: preserve-3d;
+  box-shadow:
+    0 10px 26px rgba(99, 82, 255, 0.36),
+    0 3px 10px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.28s var(--ease-out);
 }
 
 .im-brand-logo svg {
   display: block;
+  transform-origin: center center;
 }
 
-.im-brand-logo.is-playing {
-  animation: imLogoBreathe 2.6s var(--ease-in-out) infinite alternate;
+.im-brand-logo.is-3d::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    115deg,
+    transparent 36%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 64%
+  );
+  transform: translate3d(-110%, 0, 0) rotate(12deg);
+  opacity: 0;
+}
+
+.im-brand-logo.is-3d.is-animated,
+.im-brand-logo.is-3d.is-playing {
+  animation: imLogo3dFloat 4.2s ease-in-out infinite;
+}
+
+.im-brand-logo.is-3d.is-animated::before,
+.im-brand-logo.is-3d.is-playing::before {
+  opacity: 1;
+  animation: imLogo3dSheen 3.6s ease-in-out infinite;
+}
+
+.im-brand-logo.is-3d.is-animated .im-logo-3d-drop,
+.im-brand-logo.is-3d.is-playing .im-logo-3d-drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: imLogoDropBob 2.2s ease-in-out infinite;
+}
+
+.im-brand-logo:hover {
+  transform: perspective(360px) rotateX(6deg) rotateY(-8deg) translateY(-1px);
+}
+
+@keyframes imLogo3dFloat {
+  0%, 100% {
+    transform: perspective(380px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0);
+  }
+  25% {
+    transform: perspective(380px) rotateX(5deg) rotateY(7deg) translate3d(0, -1.5px, 0);
+  }
+  50% {
+    transform: perspective(380px) rotateX(-3deg) rotateY(0deg) translate3d(0, -2.5px, 0);
+  }
+  75% {
+    transform: perspective(380px) rotateX(4deg) rotateY(-7deg) translate3d(0, -1px, 0);
+  }
+}
+
+@keyframes imLogo3dSheen {
+  0%, 18% { transform: translate3d(-110%, 0, 0) rotate(12deg); opacity: 0; }
+  30% { opacity: 1; }
+  58%, 100% { transform: translate3d(115%, 0, 0) rotate(12deg); opacity: 0; }
+}
+
+@keyframes imLogoDropBob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, 2.5px, 0) scale(1.06); }
 }
 
 .im-brand-logo.is-playing::after {
@@ -5672,10 +5739,21 @@ aside.sidebar .im-add-songs-nav:hover {
   inset: -4px;
   border-radius: inherit;
   z-index: -1;
-  background: conic-gradient(from 0deg, #7C3AED, #FF3B7F, #FFB84D, #7C3AED);
-  filter: blur(8px);
-  opacity: 0.65;
-  animation: imHaloSpin 6s linear infinite;
+  background: conic-gradient(from 0deg, #6352FF, #38BDF8, #EC4899, #6352FF);
+  opacity: 0.55;
+  animation: imHaloSpin 8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .im-brand-logo.is-3d.is-animated,
+  .im-brand-logo.is-3d.is-playing,
+  .im-brand-logo.is-3d.is-animated::before,
+  .im-brand-logo.is-3d.is-playing::before,
+  .im-brand-logo.is-3d.is-animated .im-logo-3d-drop,
+  .im-brand-logo.is-3d.is-playing .im-logo-3d-drop,
+  .im-brand-logo.is-playing::after {
+    animation: none !important;
+  }
 }
 
 /* Artwork Fallback Abstract Monsoon Sunset SVG Motifs */
