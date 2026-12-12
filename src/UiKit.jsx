@@ -70,7 +70,10 @@ export const ACCENT_PRESETS = {
   amber: { primary: '#F59E0B', secondary: '#EC4899', glow: 'rgba(245, 158, 11, 0.35)' }
 };
 
+export const CURRENT_PREFS_VERSION = 2;
+
 export const DEFAULT_PREFS = {
+  prefsVersion: CURRENT_PREFS_VERSION,
   theme: 'monsoon',
   accent: 'sunset',
   libraryView: 'list',
@@ -83,6 +86,8 @@ export const DEFAULT_PREFS = {
   sidebarCollapsed: false,
   dynamicBgEnabled: true,
   shareNewUploads: false,
+  transitionMode: 'gapless',
+  crossfadeSeconds: 0,
   motionIntensity: getDefaultMotionIntensity(),
   motionOverride: false
 };
@@ -92,6 +97,7 @@ const VALID_VIEWS = new Set(['list', 'grid']);
 const VALID_SORTS = new Set(['newest', 'recent', 'az', 'za', 'artist', 'duration', 'plays', 'favorites']);
 const VALID_PAGES = new Set(['home', 'search', 'library', 'stats', 'online', 'profile']);
 const VALID_LAYOUTS = new Set(['standard', 'compact']);
+const VALID_TRANSITIONS = new Set(['gapless', 'crossfade', 'off']);
 const VALID_SEARCH_SOURCES = new Set([
   'all', 'personal', 'global', 'youtube', 'spotify', 'audius', 'jamendo', 'itunes', 'archive'
 ]);
@@ -99,7 +105,16 @@ const VALID_MOTION = new Set(VALID_MOTION_LEVELS);
 
 export function sanitizePrefs(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PREFS, motionIntensity: getDefaultMotionIntensity() };
+  const rawVersion = Number(raw.prefsVersion || 0);
+  const needsTransitionMigration = rawVersion < CURRENT_PREFS_VERSION;
+  const parsedMode = VALID_TRANSITIONS.has(raw.transitionMode) ? raw.transitionMode : DEFAULT_PREFS.transitionMode;
+  const transitionMode = needsTransitionMigration ? 'gapless' : parsedMode;
+  const rawCrossfade = Number(raw.crossfadeSeconds);
+  const crossfadeSeconds = transitionMode === 'crossfade'
+    ? (Number.isFinite(rawCrossfade) ? Math.max(1, Math.min(10, Math.round(rawCrossfade))) : 4)
+    : 0;
   return {
+    prefsVersion: CURRENT_PREFS_VERSION,
     theme: VALID_THEMES.has(raw.theme) ? raw.theme : DEFAULT_PREFS.theme,
     accent: ACCENT_PRESETS[raw.accent] ? raw.accent : DEFAULT_PREFS.accent,
     libraryView: VALID_VIEWS.has(raw.libraryView) ? raw.libraryView : DEFAULT_PREFS.libraryView,
@@ -112,6 +127,8 @@ export function sanitizePrefs(raw) {
     sidebarCollapsed: typeof raw.sidebarCollapsed === 'boolean' ? raw.sidebarCollapsed : DEFAULT_PREFS.sidebarCollapsed,
     dynamicBgEnabled: typeof raw.dynamicBgEnabled === 'boolean' ? raw.dynamicBgEnabled : DEFAULT_PREFS.dynamicBgEnabled,
     shareNewUploads: typeof raw.shareNewUploads === 'boolean' ? raw.shareNewUploads : DEFAULT_PREFS.shareNewUploads,
+    transitionMode,
+    crossfadeSeconds,
     motionIntensity: VALID_MOTION.has(raw.motionIntensity) ? raw.motionIntensity : getDefaultMotionIntensity(),
     motionOverride: typeof raw.motionOverride === 'boolean' ? raw.motionOverride : false
   };
@@ -122,7 +139,12 @@ export function loadStoredPrefs(userId) {
     const scoped = userId ? localStorage.getItem(`im-prefs-${userId}-v1`) : null;
     const raw = scoped || localStorage.getItem('im-prefs-v1');
     if (!raw) return { ...DEFAULT_PREFS };
-    return sanitizePrefs(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    const clean = sanitizePrefs(parsed);
+    if (Number(parsed?.prefsVersion || 0) < CURRENT_PREFS_VERSION) {
+      saveStoredPrefs(clean, userId);
+    }
+    return clean;
   } catch {
     return { ...DEFAULT_PREFS };
   }

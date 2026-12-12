@@ -105,8 +105,13 @@ export function Tabs({ items = [], value, onChange, className = '', ariaLabel = 
     const root = rootRef.current;
     if (!root) return;
     const btn = root.querySelector('.im-seg-tab.is-active');
-    if (btn && btn.offsetWidth > 0) {
-      setIndicatorRect({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+    if (btn) {
+      if (btn.offsetWidth > 0) {
+        setIndicatorRect({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+      }
+      try {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      } catch {}
     }
   }, [value]);
 

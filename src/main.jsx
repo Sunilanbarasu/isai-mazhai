@@ -1,5 +1,5 @@
 import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
-import {createRoot} from 'react-dom/client';
+import {createPortal, createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
 import {
   Cloud, CloudUpload, Heart, LogOut, Music2, Pause, Play, Plus,
@@ -266,7 +266,7 @@ function getSourceBadgeLabel(item) {
 }
 
 const EQ_BAND_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-const EQ_BAND_LABELS = ['32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+const EQ_BAND_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
 const EQ_PRESETS = {
   Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   'Bass Boost': [8, 7, 5, 2, 0, 0, 0, 1, 2, 2],
@@ -289,6 +289,11 @@ function App(){
   const loadedLibraryUidRef=useRef(null);
 
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
+
+  const [isMobileDrawerViewport,setIsMobileDrawerViewport]=useState(()=>{
+    if(typeof window==='undefined'||typeof window.matchMedia!=='function')return false;
+    return window.matchMedia('(max-width: 860px)').matches;
+  });
 
   const [jamOpen,setJamOpen]=useState(false);
 
@@ -709,9 +714,19 @@ function App(){
 
   const transitionRef=useRef(false);
 
-  const [transitionMode,setTransitionMode]=useState('crossfade');
+  const fadeRafRef=useRef(null);
 
-  const [crossfadeSeconds,setCrossfadeSeconds]=useState(4);
+  const transitionMode=prefs.transitionMode||'gapless';
+
+  const crossfadeSeconds=transitionMode==='crossfade'?Math.max(1,Math.min(10,Number(prefs.crossfadeSeconds)||4)):0;
+
+  const transitionModeRef=useRef(transitionMode);
+
+  const crossfadeSecondsRef=useRef(crossfadeSeconds);
+
+  transitionModeRef.current=transitionMode;
+
+  crossfadeSecondsRef.current=crossfadeSeconds;
 
   const fileInput=useRef(null);
 
@@ -742,6 +757,14 @@ function App(){
   function updatePref(key,value){
     setPrefs(prev=>{
       const next={...prev,[key]:value};
+      saveStoredPrefs(next,session?.user?.id);
+      return next;
+    });
+  }
+
+  function updatePrefsPatch(patch){
+    setPrefs(prev=>{
+      const next={...prev,...patch};
       saveStoredPrefs(next,session?.user?.id);
       return next;
     });
@@ -1158,15 +1181,30 @@ function App(){
   },[]);
 
   useEffect(()=>{
+    if(typeof window==='undefined'||typeof window.matchMedia!=='function')return;
+    const mq=window.matchMedia('(max-width: 860px)');
+    const sync=()=>{
+      setIsMobileDrawerViewport(mq.matches);
+      if(!mq.matches)setMobileNavOpen(false);
+    };
+    sync();
+    mq.addEventListener?.('change',sync);
+    return ()=>mq.removeEventListener?.('change',sync);
+  },[]);
+
+  useEffect(()=>{
     if(typeof document==='undefined')return;
-    const anyModal=Boolean(onlineMusicOpen||jamOpen||settingsOpen||addSongsOpen||nowPlayingOpen||dialog||eqOpen);
+    const drawerActive=Boolean(mobileNavOpen && isMobileDrawerViewport);
+    const anyModal=Boolean(onlineMusicOpen||jamOpen||settingsOpen||addSongsOpen||nowPlayingOpen||dialog||eqOpen||drawerActive);
     document.body.classList.toggle('im-modal-open',anyModal);
+    document.body.classList.toggle('im-drawer-open',drawerActive);
     document.body.classList.toggle('im-np-open',Boolean(nowPlayingOpen));
     return ()=>{
       document.body.classList.remove('im-modal-open');
+      document.body.classList.remove('im-drawer-open');
       document.body.classList.remove('im-np-open');
     };
-  },[onlineMusicOpen,jamOpen,settingsOpen,addSongsOpen,nowPlayingOpen,dialog,eqOpen]);
+  },[onlineMusicOpen,jamOpen,settingsOpen,addSongsOpen,nowPlayingOpen,dialog,eqOpen,mobileNavOpen,isMobileDrawerViewport]);
 
   useEffect(()=>{
     if(!session||typeof window==='undefined')return;
@@ -1387,6 +1425,7 @@ function App(){
   },[volume,muted,speed]);
 
   useEffect(()=>()=>{
+    cancelFadeAnimation();
     if(sleepTimerRef.current)clearTimeout(sleepTimerRef.current);
     toastTimersRef.current.forEach(t=>clearTimeout(t));
     toastTimersRef.current.clear();
@@ -2510,7 +2549,15 @@ async function publishSongToGlobal(song){
     }
   }
 
+  function cancelFadeAnimation(){
+    if(fadeRafRef.current){
+      cancelAnimationFrame(fadeRafRef.current);
+      fadeRafRef.current=null;
+    }
+  }
+
   function stopAudioDecks(clearUrl=false){
+    cancelFadeAnimation();
     transitionRef.current=false;
     preloadedRef.current=null;
     preloadingRef.current=false;
@@ -3392,8 +3439,9 @@ async function publishSongToGlobal(song){
   }
 
   async function preloadNextTrack(){
+    const mode=transitionModeRef.current;
     if(preloadingRef.current || preloadedRef.current || transitionRef.current)return;
-    if(transitionMode==='off' || (abA!==null && abB!==null))return;
+    if(mode==='off' || (abA!==null && abB!==null))return;
     const curSrc=getTrackSource(currentRef.current);
     if(curSrc==='youtube' || curSrc==='spotify')return;
 
@@ -3434,10 +3482,21 @@ async function publishSongToGlobal(song){
     const old=audio.current;
     if(!target || !old || target.readyState<2)return;
 
+    const allowFade=transitionModeRef.current==='crossfade' && crossfadeSecondsRef.current>0 && durationMs>0;
+    const effectiveDuration=allowFade?durationMs:0;
+
+    cancelFadeAnimation();
     transitionRef.current=true;
     target.currentTime=0;
-    target.volume=durationMs>0?0:(mutedRef.current?0:volumeRef.current);
+    const masterVolume=mutedRef.current?0:volumeRef.current;
+    target.volume=effectiveDuration>0?0:masterVolume;
     target.playbackRate=speedRef.current;
+
+    if(effectiveDuration<=0){
+      old.pause();
+      old.currentTime=0;
+      old.volume=masterVolume;
+    }
 
     try{
       await target.play();
@@ -3471,12 +3530,8 @@ async function publishSongToGlobal(song){
     }
 
     preloadedRef.current=null;
-    const masterVolume=mutedRef.current?0:volumeRef.current;
 
-    if(durationMs<=0){
-      old.pause();
-      old.currentTime=0;
-      old.volume=masterVolume;
+    if(effectiveDuration<=0){
       target.volume=masterVolume;
       transitionRef.current=false;
       return;
@@ -3484,12 +3539,22 @@ async function publishSongToGlobal(song){
 
     const started=performance.now();
     const fadeFrame=()=>{
-      const progress=Math.min(1,(performance.now()-started)/durationMs);
+      if(transitionModeRef.current!=='crossfade' || !transitionRef.current){
+        cancelFadeAnimation();
+        old.pause();
+        old.currentTime=0;
+        old.volume=masterVolume;
+        target.volume=masterVolume;
+        transitionRef.current=false;
+        return;
+      }
+      const progress=Math.min(1,(performance.now()-started)/effectiveDuration);
       old.volume=masterVolume*(1-progress);
       target.volume=masterVolume*progress;
       if(progress<1){
-        requestAnimationFrame(fadeFrame);
+        fadeRafRef.current=requestAnimationFrame(fadeFrame);
       }else{
+        fadeRafRef.current=null;
         old.pause();
         old.currentTime=0;
         old.volume=0;
@@ -3497,7 +3562,7 @@ async function publishSongToGlobal(song){
         transitionRef.current=false;
       }
     };
-    requestAnimationFrame(fadeFrame);
+    fadeRafRef.current=requestAnimationFrame(fadeFrame);
   }
 
   function handleAudioProgress(event){
@@ -3518,17 +3583,29 @@ async function publishSongToGlobal(song){
       return;
     }
 
+    const mode=transitionModeRef.current;
+    const cfSec=crossfadeSecondsRef.current;
     const remaining=(player.duration||0)-time;
-    if(transitionMode!=='off' && remaining<=Math.max(10,crossfadeSeconds+8)){
+    if(mode!=='off' && player.duration>0 && remaining>0 && remaining<=Math.max(10,cfSec+8)){
       preloadNextTrack();
     }
 
     if(
-      transitionMode==='crossfade' &&
-      remaining<=crossfadeSeconds &&
+      mode==='crossfade' &&
+      cfSec>0 &&
+      remaining<=cfSec &&
       preloadedRef.current
     ){
-      startDeckTransition(preloadedRef.current,crossfadeSeconds*1000);
+      startDeckTransition(preloadedRef.current,cfSec*1000);
+    }else if(
+      mode==='gapless' &&
+      player.duration>0 &&
+      remaining>0 &&
+      remaining<=0.06 &&
+      preloadedRef.current &&
+      repeatModeRef.current!=='one'
+    ){
+      startDeckTransition(preloadedRef.current,0);
     }
   }
 
@@ -3549,7 +3626,7 @@ async function publishSongToGlobal(song){
     }
 
     const next=preloadedRef.current;
-    if(next && transitionMode!=='off' && getTrackSource(currentRef.current)!=='youtube'){
+    if(next && transitionModeRef.current!=='off' && getTrackSource(currentRef.current)!=='youtube'){
       const nextDeck=next.deck===0?audioA.current:audioB.current;
       if(nextDeck && nextDeck.readyState>=2){
         startDeckTransition(next,0);
@@ -5607,107 +5684,122 @@ const heading=folder==='shared'?'Shared Library'
         </div>
       </header>
 
-      <div className={`layout ${prefs.sidebarCollapsed?'is-sidebar-collapsed':''}`}>
-
-        {mobileNavOpen&&<div className="im-drawer-backdrop" onClick={()=>setMobileNavOpen(false)} aria-hidden="true"/>}
-
-        <aside id="im-mobile-sidebar" ref={sidebarRef} className={`sidebar im-glass ${mobileNavOpen?'is-mobile-open':''}`}>
-          <span className="im-sidebar-active-pill" aria-hidden="true"/>
-          <div className="sidebar-brand">
-            <div className="brand small">
-              <BrandLogo size={32}/>
-              <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
-            </div>
-            <button type="button" className="iconbtn im-drawer-close" onClick={()=>setMobileNavOpen(false)} aria-label="Close navigation menu">
-              <X size={18}/>
-            </button>
-          </div>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='home'?'selected':''}`} onClick={()=>navigatePage('home')} title="Home"><Home size={18}/> <span>Home</span></button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='search'?'selected':''}`} onClick={()=>navigatePage('search')} title="Search"><Search size={18}/> <span>Search</span></button>
-          <button type="button" className={`im-nav-item ${onlineMusicOpen?'selected':''}`} onClick={()=>{closeMobileDrawer();setJamOpen(false);setOnlineMusicOpen(true)}} title="Online Music">
-            <Cloud size={18}/> <span>Online Music</span>
-            {playing&&!motion.isOff&&current&&!['personal','global'].includes(getTrackSource(current))&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
-          </button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='all'?'selected':''}`} onClick={()=>navigateLibraryFolder('all')} title="Your Library">
-            <Music2 size={18}/> <span>Your Library</span>
-            {playing&&!motion.isOff&&current&&['personal','global'].includes(getTrackSource(current))&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
-            <em className="im-nav-count">{libraryCounts.all}</em>
-          </button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='shared'?'selected':''}`} onClick={()=>navigateLibraryFolder('shared')} title="Shared Library">
-            <Users size={18}/> <span>Shared Library</span>
-            <em className="im-nav-count">{libraryCounts.shared}</em>
-          </button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='favorites'?'selected':''}`} onClick={()=>navigateLibraryFolder('favorites')} title="Liked Songs">
-            <Heart size={18}/> <span>Liked Songs</span>
-            {playing&&!motion.isOff&&current&&isSongFavouritedByUser(current,sharedFavIds)&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
-            {libraryCounts.favorites>0&&<em className="im-nav-count">{libraryCounts.favorites}</em>}
-          </button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='recent'?'selected':''}`} onClick={()=>navigateLibraryFolder('recent')} title="Recently Played"><Clock size={18}/> <span>Recently Played</span></button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='most'?'selected':''}`} onClick={()=>navigateLibraryFolder('most')} title="Most Played"><ArrowUpDown size={18}/> <span>Most Played</span></button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='stats'?'selected':''}`} onClick={()=>navigatePage('stats')} title="Listening Stats"><BarChart3 size={18}/> <span>Listening Stats</span></button>
-          <button type="button" className="im-nav-item im-add-songs-nav" onClick={()=>{closeMobileDrawer();setAddSongsOpen(true)}} title="Add Songs"><Upload size={18}/> <span>Add Songs</span></button>
-
-          <div className="sidehead">
-            <button type="button" className="im-side-collapse" onClick={()=>setFoldersOpen(v=>!v)} aria-expanded={foldersOpen}>
-              {foldersOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
-              <span>Folders ({folders.length})</span>
-            </button>
-            <button onClick={()=>{closeMobileDrawer();addFolder()}} title="Create folder" aria-label="Create folder"><Plus size={15}/></button>
-          </div>
-
-          {foldersOpen&&folders.map((f,idx)=>{
-            const count=libraryCounts.byFolder?.[f.id]??0;
-            return <div key={f.id} className="im-folder-row im-fan-row" style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'folder',f)}>
-              <button
-                type="button"
-                title={f.name}
-                className={`im-folder-open im-side-row-btn ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder===`folder:${f.id}`?'selected':''}`}
-                onClick={()=>navigateLibraryFolder(`folder:${f.id}`)}
-              >
-                <span className="im-side-ico"><FolderOpen size={18}/></span>
-                <span className="im-folder-label">{f.name}</span>
-                <span className="folder-song-count im-side-count">{count}</span>
+      {(()=>{
+        const sidebarNode=(
+          <aside
+            id="im-mobile-sidebar"
+            ref={sidebarRef}
+            className={`sidebar ${isMobileDrawerViewport?'is-mobile-drawer':'im-glass'} ${mobileNavOpen?'is-mobile-open':''}`}
+            role={isMobileDrawerViewport&&mobileNavOpen?'dialog':undefined}
+            aria-modal={isMobileDrawerViewport&&mobileNavOpen?true:undefined}
+            aria-label="Navigation menu"
+          >
+            {!isMobileDrawerViewport&&<span className="im-sidebar-active-pill" aria-hidden="true"/>}
+            <div className="sidebar-brand">
+              <div className="brand small">
+                <BrandLogo size={32}/>
+                <div><b>Isai Mazhai</b><small>{'\u0B87\u0B9A\u0BC8 \u0BAE\u0BB4\u0BC8'}</small></div>
+              </div>
+              <button type="button" className="iconbtn im-drawer-close" onClick={()=>setMobileNavOpen(false)} aria-label="Close navigation menu">
+                <X size={18}/>
               </button>
-              <span className="im-side-row-actions">
-                <button type="button" className="iconbtn im-folder-rename" title={`Folder options for ${f.name}`} aria-label={`Folder options for ${f.name}`} onClick={e=>{e.stopPropagation();closeMobileDrawer();openContextMenu(e,'folder',f);}}>
-                  <MoreHorizontal size={15}/>
+            </div>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='home'?'selected':''}`} onClick={()=>navigatePage('home')} title="Home"><Home size={18}/> <span>Home</span></button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='search'?'selected':''}`} onClick={()=>navigatePage('search')} title="Search"><Search size={18}/> <span>Search</span></button>
+            <button type="button" className={`im-nav-item ${onlineMusicOpen?'selected':''}`} onClick={()=>{closeMobileDrawer();setJamOpen(false);setOnlineMusicOpen(true)}} title="Online Music">
+              <Cloud size={18}/> <span>Online Music</span>
+              {playing&&!motion.isOff&&current&&!['personal','global'].includes(getTrackSource(current))&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
+            </button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='all'?'selected':''}`} onClick={()=>navigateLibraryFolder('all')} title="Your Library">
+              <Music2 size={18}/> <span>Your Library</span>
+              {playing&&!motion.isOff&&current&&['personal','global'].includes(getTrackSource(current))&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
+              <em className="im-nav-count">{libraryCounts.all}</em>
+            </button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='shared'?'selected':''}`} onClick={()=>navigateLibraryFolder('shared')} title="Shared Library">
+              <Users size={18}/> <span>Shared Library</span>
+              <em className="im-nav-count">{libraryCounts.shared}</em>
+            </button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='favorites'?'selected':''}`} onClick={()=>navigateLibraryFolder('favorites')} title="Liked Songs">
+              <Heart size={18}/> <span>Liked Songs</span>
+              {playing&&!motion.isOff&&current&&isSongFavouritedByUser(current,sharedFavIds)&&<EqualizerBars playing size="sm" className="im-side-eq"/>}
+              {libraryCounts.favorites>0&&<em className="im-nav-count">{libraryCounts.favorites}</em>}
+            </button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='recent'?'selected':''}`} onClick={()=>navigateLibraryFolder('recent')} title="Recently Played"><Clock size={18}/> <span>Recently Played</span></button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='most'?'selected':''}`} onClick={()=>navigateLibraryFolder('most')} title="Most Played"><ArrowUpDown size={18}/> <span>Most Played</span></button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='stats'?'selected':''}`} onClick={()=>navigatePage('stats')} title="Listening Stats"><BarChart3 size={18}/> <span>Listening Stats</span></button>
+            <button type="button" className="im-nav-item im-add-songs-nav" onClick={()=>{closeMobileDrawer();setAddSongsOpen(true)}} title="Add Songs"><Upload size={18}/> <span>Add Songs</span></button>
+
+            <div className="sidehead">
+              <button type="button" className="im-side-collapse" onClick={()=>setFoldersOpen(v=>!v)} aria-expanded={foldersOpen}>
+                {foldersOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
+                <span>Folders ({folders.length})</span>
+              </button>
+              <button type="button" onClick={()=>{closeMobileDrawer();addFolder()}} title="Create folder" aria-label="Create folder"><Plus size={15}/></button>
+            </div>
+
+            {foldersOpen&&folders.map((f,idx)=>{
+              const count=libraryCounts.byFolder?.[f.id]??0;
+              return <div key={f.id} className="im-folder-row im-fan-row" style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'folder',f)}>
+                <button
+                  type="button"
+                  title={f.name}
+                  className={`im-folder-open im-side-row-btn ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder===`folder:${f.id}`?'selected':''}`}
+                  onClick={()=>navigateLibraryFolder(`folder:${f.id}`)}
+                >
+                  <span className="im-side-ico"><FolderOpen size={18}/></span>
+                  <span className="im-folder-label">{f.name}</span>
+                  <span className="folder-song-count im-side-count">{count}</span>
                 </button>
-              </span>
-            </div>;
-          })}
+                <span className="im-side-row-actions">
+                  <button type="button" className="iconbtn im-folder-rename" title={`Folder options for ${f.name}`} aria-label={`Folder options for ${f.name}`} onClick={e=>{e.stopPropagation();closeMobileDrawer();openContextMenu(e,'folder',f);}}>
+                    <MoreHorizontal size={15}/>
+                  </button>
+                </span>
+              </div>;
+            })}
 
-          <div className="sidehead">
-            <button type="button" className="im-side-collapse" onClick={()=>setPlaylistsOpen(v=>!v)} aria-expanded={playlistsOpen}>
-              {playlistsOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
-              <span>Playlists ({playlists.length})</span>
-            </button>
-          </div>
-
-          {playlistsOpen&&playlists.map((p,idx)=>(
-            <div className={`playlist-row im-folder-row im-fan-row ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
-              <button type="button" className="playlist-name im-side-row-btn" title={p.name} onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}>
-                <span className="im-side-ico"><ListMusic size={18}/></span>
-                <span className="im-folder-label">{p.name}</span>
-                <span className="playlist-song-count im-side-count">{libraryCounts.byPlaylist?.[p.id]??0}</span>
+            <div className="sidehead">
+              <button type="button" className="im-side-collapse" onClick={()=>setPlaylistsOpen(v=>!v)} aria-expanded={playlistsOpen}>
+                {playlistsOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
+                <span>Playlists ({playlists.length})</span>
               </button>
-              <span className="im-side-row-actions">
-                <button type="button" className="iconbtn playlist-menu im-folder-rename" title={`Options for ${p.name}`} aria-label={`Options for playlist ${p.name}`} onClick={e=>{closeMobileDrawer();openContextMenu(e,'playlist',p)}}><MoreHorizontal size={15}/></button>
-              </span>
             </div>
-          ))}
 
-          <div className="newplaylist"><input placeholder="New playlist" value={playlistName} onChange={e=>setPlaylistName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){closeMobileDrawer();addPlaylist()}}}/><button onClick={()=>{closeMobileDrawer();addPlaylist()}} title="Create playlist" aria-label="Create playlist"><Plus size={16}/></button></div>
+            {playlistsOpen&&playlists.map((p,idx)=>(
+              <div className={`playlist-row im-folder-row im-fan-row ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder===`playlist:${p.id}`?'selected':''}`} key={p.id} style={{'--fan-i':Math.min(idx,10)}} onContextMenu={e=>openContextMenu(e,'playlist',p)}>
+                <button type="button" className="playlist-name im-side-row-btn" title={p.name} onClick={()=>navigateLibraryFolder(`playlist:${p.id}`)}>
+                  <span className="im-side-ico"><ListMusic size={18}/></span>
+                  <span className="im-folder-label">{p.name}</span>
+                  <span className="playlist-song-count im-side-count">{libraryCounts.byPlaylist?.[p.id]??0}</span>
+                </button>
+                <span className="im-side-row-actions">
+                  <button type="button" className="iconbtn playlist-menu im-folder-rename" title={`Options for ${p.name}`} aria-label={`Options for playlist ${p.name}`} onClick={e=>{closeMobileDrawer();openContextMenu(e,'playlist',p)}}><MoreHorizontal size={15}/></button>
+                </span>
+              </div>
+            ))}
 
-          <div className="sidehead"><span>Library</span></div>
+            <div className="newplaylist"><input placeholder="New playlist" value={playlistName} onChange={e=>setPlaylistName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){closeMobileDrawer();addPlaylist()}}}/><button type="button" onClick={()=>{closeMobileDrawer();addPlaylist()}} title="Create playlist" aria-label="Create playlist"><Plus size={16}/></button></div>
 
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='trash'?'selected':''}`} onClick={()=>navigateLibraryFolder('trash')} title="Recently Deleted"><Trash2 size={18}/> <span>Recently Deleted</span> <em className="im-nav-count">{libraryCounts.trash}</em></button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&jamOpen?'selected':''}`} onClick={()=>{closeMobileDrawer();setOnlineMusicOpen(false);setJamOpen(true)}} title="Jam Rooms"><Radio size={18}/> <span>Jam Rooms</span></button>
-          <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='profile'?'selected':''}`} onClick={()=>navigatePage('profile')} title="Profile & Appearance"><User size={18}/> <span>Profile &amp; Appearance</span></button>
-          <button type="button" className="im-nav-item" onClick={()=>{closeMobileDrawer();setSettingsOpen(true)}} title="Settings"><SlidersHorizontal size={18}/> <span>Settings</span></button>
+            <div className="sidehead"><span>Library</span></div>
 
-        </aside>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='library'&&folder==='trash'?'selected':''}`} onClick={()=>navigateLibraryFolder('trash')} title="Recently Deleted"><Trash2 size={18}/> <span>Recently Deleted</span> <em className="im-nav-count">{libraryCounts.trash}</em></button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&jamOpen?'selected':''}`} onClick={()=>{closeMobileDrawer();setOnlineMusicOpen(false);setJamOpen(true)}} title="Jam Rooms"><Radio size={18}/> <span>Jam Rooms</span></button>
+            <button type="button" className={`im-nav-item ${!onlineMusicOpen&&!jamOpen&&activePage==='profile'?'selected':''}`} onClick={()=>navigatePage('profile')} title="Profile & Appearance"><User size={18}/> <span>Profile &amp; Appearance</span></button>
+            <button type="button" className="im-nav-item" onClick={()=>{closeMobileDrawer();setSettingsOpen(true)}} title="Settings"><SlidersHorizontal size={18}/> <span>Settings</span></button>
 
-        <section className="content">
+          </aside>
+        );
+        return (
+          <div className={`layout ${prefs.sidebarCollapsed?'is-sidebar-collapsed':''}`}>
+            {isMobileDrawerViewport&&typeof document!=='undefined'&&createPortal(
+              <>
+                {mobileNavOpen&&<div className="im-drawer-backdrop" onClick={()=>setMobileNavOpen(false)} aria-hidden="true"/>}
+                {sidebarNode}
+              </>,
+              document.body
+            )}
+            {!isMobileDrawerViewport&&sidebarNode}
+            <section className="content">
 
           {reducedReason&&!reducedBannerDismissed&&!prefs.motionOverride&&(
             <div className="im-motion-banner" role="status">
@@ -6201,6 +6293,8 @@ const heading=folder==='shared'?'Shared Library'
         </section>
 
       </div>
+        );
+      })()}
 
       {pickerOpen&&(()=>{
 
@@ -6768,11 +6862,47 @@ const heading=folder==='shared'?'Shared Library'
           </label>
           {!sharingSupported&&<small className="im-shared-disabled-note">Sharing not enabled yet (migration pending).</small>}
           <div className="transition-controls">
-            <button className={transitionMode==='crossfade'?'player-active':''} onClick={()=>setTransitionMode(v=>v==='crossfade'?'off':'crossfade')}>Crossfade {transitionMode==='crossfade'?'ON':'OFF'}</button>
-            <button className={transitionMode==='gapless'?'player-active':''} onClick={()=>setTransitionMode(v=>v==='gapless'?'off':'gapless')}>Gapless {transitionMode==='gapless'?'ON':'OFF'}</button>
-            {transitionMode==='crossfade'&&<label>Fade {crossfadeSeconds}s
-              <input type="range" min="1" max="10" value={crossfadeSeconds} onChange={e=>setCrossfadeSeconds(Number(e.target.value))}/>
-            </label>}
+            <button
+              type="button"
+              aria-pressed={transitionMode==='crossfade'}
+              className={transitionMode==='crossfade'?'player-active':''}
+              onClick={()=>{
+                if(transitionMode==='crossfade'){
+                  cancelFadeAnimation();
+                  updatePrefsPatch({transitionMode:'gapless',crossfadeSeconds:0});
+                }else{
+                  updatePrefsPatch({transitionMode:'crossfade',crossfadeSeconds:crossfadeSeconds||4});
+                }
+              }}
+            >
+              Crossfade {transitionMode==='crossfade'?'ON':'OFF'}
+            </button>
+            <button
+              type="button"
+              aria-pressed={transitionMode==='gapless'}
+              className={transitionMode==='gapless'?'player-active':''}
+              onClick={()=>{
+                cancelFadeAnimation();
+                if(transitionMode==='gapless'){
+                  updatePrefsPatch({transitionMode:'off',crossfadeSeconds:0});
+                }else{
+                  updatePrefsPatch({transitionMode:'gapless',crossfadeSeconds:0});
+                }
+              }}
+            >
+              Gapless {transitionMode==='gapless'?'ON':'OFF'}
+            </button>
+            {transitionMode==='crossfade'&&(
+              <label>Fade {crossfadeSeconds}s
+                <input
+                  type="range"
+                  min="1"
+                  max="10"
+                  value={crossfadeSeconds}
+                  onChange={e=>updatePrefsPatch({transitionMode:'crossfade',crossfadeSeconds:Number(e.target.value)})}
+                />
+              </label>
+            )}
           </div>
           <div className="eq-panel">
             <div className="eq-heading">

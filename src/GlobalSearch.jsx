@@ -529,8 +529,8 @@ export default function GlobalSearch({
             onKeyDown={handleKeyDown}
             placeholder={
               sourceFilter === 'spotify'
-                ? 'Search or paste any open.spotify.com track URL...'
-                : 'Search Tamil, Telugu, Hindi, Malayalam, Kannada or English songs...'
+                ? 'Search or paste Spotify link...'
+                : 'Search songs, artists or albums...'
             }
             aria-label="Global search input"
           />
@@ -553,8 +553,16 @@ export default function GlobalSearch({
               <X size={16} />
             </button>
           )}
-          <button type="button" className="primary im-search-submit" onClick={() => runMultiProviderSearch(query)}>
-            {onlineLoading ? 'Searching...' : (modalMode ? 'Search' : 'Search All')}
+          <button
+            type="button"
+            className="primary im-search-submit"
+            onClick={() => runMultiProviderSearch(query)}
+            aria-label={onlineLoading ? 'Searching' : (modalMode ? 'Search' : 'Search All')}
+          >
+            <Search size={15} className="im-search-submit-ico" aria-hidden="true" />
+            <span className="im-search-submit-text">
+              {onlineLoading ? 'Searching...' : (modalMode ? 'Search' : 'Search All')}
+            </span>
           </button>
         </div>
 
@@ -600,63 +608,71 @@ export default function GlobalSearch({
 
       {!modalMode && (
         <div className="im-search-filters">
-          <div className="im-filter-group" role="tablist" aria-label="Provider filters">
-            {PROVIDER_FILTERS.map(([val, label]) => (
-              <button
-                type="button"
-                key={val}
-                role="tab"
-                aria-selected={sourceFilter === val}
-                className={sourceFilter === val ? 'active' : ''}
-                onClick={() => {
-                  onSourceFilterChange?.(val);
-                  if (trimmed && !['personal', 'global'].includes(val)) {
-                    runMultiProviderSearch(trimmed, languageFilter, val);
-                  }
-                }}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="im-filter-row">
+            <span className="im-filter-row-label">Sources</span>
+            <div className="im-filter-group" role="tablist" aria-label="Provider filters">
+              {PROVIDER_FILTERS.map(([val, label]) => (
+                <button
+                  type="button"
+                  key={val}
+                  role="tab"
+                  aria-selected={sourceFilter === val}
+                  className={sourceFilter === val ? 'active' : ''}
+                  onClick={() => {
+                    onSourceFilterChange?.(val);
+                    if (trimmed && !['personal', 'global'].includes(val)) {
+                      runMultiProviderSearch(trimmed, languageFilter, val);
+                    }
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="im-filter-group im-lang-group" role="group" aria-label="Language filters">
-            <span className="im-lang-label"><Globe2 size={14} /></span>
-            {LANGUAGE_OPTIONS.map(lang => (
-              <button
-                type="button"
-                key={lang.value}
-                className={languageFilter === lang.value ? 'active' : ''}
-                onClick={() => {
-                  setLanguageFilter(lang.value);
-                  if (trimmed && hasSearchedOnline) {
-                    runMultiProviderSearch(trimmed, lang.value, sourceFilter);
-                  }
-                }}
-              >
-                {lang.label}
-              </button>
-            ))}
+          <div className="im-filter-row">
+            <span className="im-filter-row-label"><Globe2 size={12} /> Languages</span>
+            <div className="im-filter-group im-lang-group" role="group" aria-label="Language filters">
+              {LANGUAGE_OPTIONS.map(lang => (
+                <button
+                  type="button"
+                  key={lang.value}
+                  className={languageFilter === lang.value ? 'active' : ''}
+                  onClick={() => {
+                    setLanguageFilter(lang.value);
+                    if (trimmed && hasSearchedOnline) {
+                      runMultiProviderSearch(trimmed, lang.value, sourceFilter);
+                    }
+                  }}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="im-filter-group" role="tablist" aria-label="Type filters">
-            {[
-              ['all', 'All Types'],
-              ['songs', 'Songs'],
-              ['playlists', 'Playlists'],
-              ['artists', 'Artists']
-            ].map(([val, label]) => (
-              <button
-                type="button"
-                key={val}
-                role="tab"
-                aria-selected={typeFilter === val}
-                className={typeFilter === val ? 'active' : ''}
-                onClick={() => setTypeFilter(val)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="im-filter-row">
+            <span className="im-filter-row-label">Types</span>
+            <div className="im-filter-group" role="tablist" aria-label="Type filters">
+              {[
+                ['all', 'All Types'],
+                ['songs', 'Songs'],
+                ['playlists', 'Playlists'],
+                ['artists', 'Artists']
+              ].map(([val, label]) => (
+                <button
+                  type="button"
+                  key={val}
+                  role="tab"
+                  aria-selected={typeFilter === val}
+                  className={typeFilter === val ? 'active' : ''}
+                  onClick={() => setTypeFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}
