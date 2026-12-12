@@ -74,7 +74,10 @@ export function formatDisplayName(userOrName, emailArg = '') {
     : String(userOrName || '');
 
   const fallback = String(email || '').split('@')[0]?.trim() || 'Listener';
-  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  let cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (cleaned && cleaned.includes('@') && !cleaned.includes(' ')) {
+    cleaned = cleaned.split('@')[0]?.trim() || '';
+  }
   if (!cleaned) return fallback;
 
   // Deduplicate exact repeated halves like "A.Sunil01 A.Sunil01" or "Sunil Kumar Sunil Kumar"

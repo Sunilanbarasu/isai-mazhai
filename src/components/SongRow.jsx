@@ -72,13 +72,18 @@ export const SongRow = memo(function SongRow({
   return (
     <div
       data-song-id={song.id}
-      className={`song ${view === 'grid' ? 'is-grid-card' : 'is-list-row'} ${isActive ? 'active is-playing-row' : ''} ${isActive && isPlaying ? 'is-actively-playing' : ''}`}
+      className={`song ${view === 'grid' ? 'is-grid-card' : 'is-list-row'} ${isActive ? 'active is-playing-row' : ''} ${isActive && isPlaying ? 'is-actively-playing' : ''} ${selectionMode && isSelected ? 'is-selected-row' : ''}`}
       onContextMenu={(e) => onOpenContextMenu?.(e, song)}
       onPointerDown={(e) => onLongPressStart?.(e, song)}
       onPointerUp={onLongPressCancel}
       onPointerLeave={onLongPressCancel}
       onPointerCancel={onLongPressCancel}
       onClickCapture={onClickCapture}
+      onClick={(e) => {
+        if (!selectionMode || isEditingInline) return;
+        if (e.target.closest('button:not(.im-song-cover-btn), input, form, a, select')) return;
+        onToggleSelect?.(song.id, index, e.nativeEvent);
+      }}
     >
       {selectionMode && (
         <input
@@ -86,6 +91,7 @@ export const SongRow = memo(function SongRow({
           type="checkbox"
           aria-label={`Select ${cleaned.title}`}
           checked={isSelected}
+          onClick={(e) => e.stopPropagation()}
           onChange={(e) => onToggleSelect?.(song.id, index, e.nativeEvent)}
         />
       )}
@@ -93,8 +99,15 @@ export const SongRow = memo(function SongRow({
       <button
         type="button"
         className="cover im-song-cover-btn"
-        onClick={() => onPlay?.(song)}
-        title={isActive && isPlaying ? 'Pause' : 'Play'}
+        onClick={(e) => {
+          if (selectionMode) {
+            e.stopPropagation();
+            onToggleSelect?.(song.id, index, e.nativeEvent);
+            return;
+          }
+          onPlay?.(song);
+        }}
+        title={selectionMode ? (isSelected ? 'Deselect song' : 'Select song') : (isActive && isPlaying ? 'Pause' : 'Play')}
       >
         <TrackArtwork track={song} size={view === 'grid' ? 156 : 46} className="im-lib-art" />
         <span className={`im-cover-play ${isActive && isPlaying ? 'is-visible' : ''}`}>
@@ -146,11 +159,16 @@ export const SongRow = memo(function SongRow({
         <div className="songinfo">
           <div className="im-song-title-line">
             <b title={song.title || song.filename}>{cleaned.title}</b>
-            {(showOwnerBadge || !isOwned) && (
-              <span className="im-owner-pill" title={song.owner_display_name || (isOwned ? 'Shared by you' : 'Shared song')}>
-                {song.owner_display_name || (isOwned ? 'Shared by you' : 'Community')}
-              </span>
-            )}
+            {(showOwnerBadge || !isOwned) && (() => {
+              const rawOwner = String(song.owner_display_name || '').trim();
+              const safeOwner = rawOwner.includes('@') ? rawOwner.split('@')[0] : rawOwner;
+              const ownerLabel = safeOwner || (isOwned ? 'Shared by you' : 'Community');
+              return (
+                <span className="im-owner-pill" title={ownerLabel}>
+                  {ownerLabel}
+                </span>
+              );
+            })()}
             {isOwned && song.is_shared && !showOwnerBadge && (
               <span className="im-owner-pill is-shared-tag" title="Visible to signed-in users">Shared</span>
             )}

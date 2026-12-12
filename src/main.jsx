@@ -1,5 +1,6 @@
 import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
-import {createPortal, createRoot} from 'react-dom/client';
+import {createPortal} from 'react-dom';
+import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
 import {
   Cloud, CloudUpload, Heart, LogOut, Music2, Pause, Play, Plus,
@@ -152,16 +153,15 @@ class RootErrorBoundary extends React.Component {
       return (
         <div className="im-boot-shell" role="alert">
           <BrandLogo size={64} />
-          <strong>Something went wrong</strong>
-          <small style={{ color: '#B2B8D6', maxWidth: 320 }}>{this.state.message}</small>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+          <strong className="im-boot-title">Something went wrong</strong>
+          <small className="im-boot-msg">{this.state.message}</small>
+          <div className="im-boot-actions">
             <button type="button" className="im-boot-btn" onClick={() => window.location.reload()}>
               Reload App
             </button>
             <button
               type="button"
-              className="im-boot-btn"
-              style={{ background: '#1A2140', border: '1px solid rgba(255,255,255,0.2)' }}
+              className="im-boot-btn im-boot-btn-secondary"
               onClick={() => {
                 try {
                   if (typeof window.__imClearAndReload === 'function') {
@@ -172,7 +172,7 @@ class RootErrorBoundary extends React.Component {
                 window.location.reload();
               }}
             >
-              Clear Cache &amp; Reload
+              Clear Cache
             </button>
           </div>
         </div>
@@ -738,9 +738,19 @@ function App(){
 
   const [sleepMinutes,setSleepMinutes]=useState(0);
 
-  const [selectedSongIds,setSelectedSongIds]=useState([]);
+  const [selectedSongIds,setSelectedSongIds]=useState(()=>new Set());
 
   const [selectionMode,setSelectionMode]=useState(false);
+
+  const [bulkPicker,setBulkPicker]=useState(null);
+
+  const [bulkPickerSearch,setBulkPickerSearch]=useState('');
+
+  const [bulkPickerNewName,setBulkPickerNewName]=useState('');
+
+  const [bulkMoreOpen,setBulkMoreOpen]=useState(false);
+
+  const selectHistoryRef=useRef(false);
 
   const longPressTimerRef=useRef(null);
 
@@ -842,8 +852,10 @@ function App(){
       setAddSongsOpen(false);
       setContextMenu(null);
       if(page!=='library'){
-        setSelectedSongIds([]);
+        setSelectedSongIds(new Set());
         setSelectionMode(false);
+        setBulkPicker(null);
+        setBulkMoreOpen(false);
         lastSelectedIndexRef.current=null;
       }
     });
@@ -1241,9 +1253,33 @@ function App(){
   },[]);
 
   useEffect(()=>{
+    if(typeof window==='undefined')return;
+    if(selectionMode){
+      if(!selectHistoryRef.current){
+        try{
+          window.history.pushState({...(window.history.state||{}),imSelectMode:true},'');
+          selectHistoryRef.current=true;
+        }catch{}
+      }
+      const onPop=()=>{
+        selectHistoryRef.current=false;
+        setSelectionMode(false);
+        setSelectedSongIds(new Set());
+        setBulkPicker(null);
+        setBulkMoreOpen(false);
+        lastSelectedIndexRef.current=null;
+      };
+      window.addEventListener('popstate',onPop);
+      return ()=>window.removeEventListener('popstate',onPop);
+    }else if(selectHistoryRef.current){
+      selectHistoryRef.current=false;
+    }
+  },[selectionMode]);
+
+  useEffect(()=>{
     if(typeof document==='undefined')return;
     const drawerActive=Boolean(mobileNavOpen && isMobileDrawerViewport);
-    const anyModal=Boolean(onlineMusicOpen||jamOpen||settingsOpen||addSongsOpen||nowPlayingOpen||dialog||eqOpen||drawerActive);
+    const anyModal=Boolean(onlineMusicOpen||jamOpen||settingsOpen||addSongsOpen||nowPlayingOpen||dialog||eqOpen||drawerActive||bulkPicker||bulkMoreOpen);
     document.body.classList.toggle('im-modal-open',anyModal);
     document.body.classList.toggle('im-drawer-open',drawerActive);
     document.body.classList.toggle('im-np-open',Boolean(nowPlayingOpen));
@@ -1252,7 +1288,7 @@ function App(){
       document.body.classList.remove('im-drawer-open');
       document.body.classList.remove('im-np-open');
     };
-  },[onlineMusicOpen,jamOpen,settingsOpen,addSongsOpen,nowPlayingOpen,dialog,eqOpen,mobileNavOpen,isMobileDrawerViewport]);
+  },[onlineMusicOpen,jamOpen,settingsOpen,addSongsOpen,nowPlayingOpen,dialog,eqOpen,mobileNavOpen,isMobileDrawerViewport,bulkPicker,bulkMoreOpen]);
 
   useEffect(()=>{
     if(!session||typeof window==='undefined')return;
@@ -1325,6 +1361,8 @@ function App(){
         if(act.avatarMenuOpen){setAvatarMenuOpen(false);return;}
         if(act.contextMenu){setContextMenu(null);return;}
         if(act.mobileNavOpen){setMobileNavOpen(false);return;}
+        if(act.bulkPicker){setBulkPicker(null);return;}
+        if(act.bulkMoreOpen){setBulkMoreOpen(false);return;}
         if(act.dialog){setDialog(null);return;}
         if(act.addSongsOpen){setAddSongsOpen(false);return;}
         if(act.settingsOpen){setSettingsOpen(false);return;}
@@ -1332,10 +1370,8 @@ function App(){
         if(act.onlineMusicOpen){setOnlineMusicOpen(false);return;}
         if(act.jamOpen){setJamOpen(false);return;}
         if(act.queueOpen){setQueueOpen(false);return;}
-        if(act.selectionMode||(act.selectedSongIds&&act.selectedSongIds.length>0)){
-          setSelectedSongIds([]);
-          setSelectionMode(false);
-          lastSelectedIndexRef.current=null;
+        if(act.selectionMode||(act.selectedSongIds&&act.selectedSongIds.size>0)){
+          exitSelectionMode();
           return;
         }
         return;
@@ -3848,15 +3884,24 @@ async function publishSongToGlobal(song){
   async function runSongUpdateInChunks(ids,patch,label='Updating'){
     const CHUNK=50;
     let done=0;
+    const succeededIds=[];
+    const failedIds=[];
+    let errorMessage='';
     setBulkProgress({done:0,total:ids.length,label});
     try{
       for(let i=0;i<ids.length;i+=CHUNK){
         const slice=ids.slice(i,i+CHUNK);
         const {error}=await supabase.from('songs').update(patch).in('id',slice);
-        if(error)throw error;
+        if(error){
+          failedIds.push(...slice);
+          if(!errorMessage)errorMessage=error.message||'Update failed';
+        }else{
+          succeededIds.push(...slice);
+        }
         done+=slice.length;
         setBulkProgress({done,total:ids.length,label});
       }
+      return {succeededIds,failedIds,errorMessage};
     }finally{
       setBulkProgress(null);
     }
@@ -3864,7 +3909,7 @@ async function publishSongToGlobal(song){
 
   async function executeShareSongs(rawIds,nextShared){
     if(!sharingSupported){
-      setNotice('Sharing not enabled yet — run the Shared Library database migration first.');
+      setNotice("Sharing isn't set up yet.");
       return;
     }
     const targetIds=Array.isArray(rawIds)?rawIds:[];
@@ -3895,30 +3940,39 @@ async function publishSongToGlobal(song){
       setSharedSongs(prev=>prev.filter(s=>!ownedTargets.includes(s.id)));
     }
 
-    try{
-      await runSongUpdateInChunks(ownedTargets,{is_shared:nextShared,owner_display_name:ownerName},nextShared?'Sharing songs':'Making private');
-      setSelectedSongIds([]);
+    const res=await runSongUpdateInChunks(ownedTargets,{is_shared:nextShared,owner_display_name:ownerName},nextShared?'Sharing songs':'Removing from shared');
+    if(res.failedIds.length){
+      if(/is_shared|owner_display_name|column/i.test(res.errorMessage)){
+        setSongs(prevSongs);
+        setSharedSongs(prevShared);
+        setSharingSupported(false);
+        setNotice("Sharing isn't set up yet.");
+        return;
+      }
+      const failSet=new Set(res.failedIds);
+      const prevMap=new Map(prevSongs.map(s=>[s.id,s]));
+      setSongs(list=>list.map(s=>failSet.has(s.id)?(prevMap.get(s.id)||s):s));
+      setSharedSongs(prevShared);
+      setSelectedSongIds(new Set(res.failedIds));
+    }else{
+      setSelectedSongIds(new Set());
       setSelectionMode(false);
       lastSelectedIndexRef.current=null;
+    }
+
+    if(res.succeededIds.length>0){
       const baseMsg=nextShared
-        ? `Shared ${ownedTargets.length} song(s) in Shared Library.`
-        : `Made ${ownedTargets.length} song(s) private.`;
-      setNotice(skipped>0?`${baseMsg} ${skipped} skipped (not yours).`:baseMsg);
-    }catch(err){
-      setSongs(prevSongs);
-      setSharedSongs(prevShared);
-      if(/is_shared|owner_display_name|column/i.test(err?.message||'')){
-        setSharingSupported(false);
-        setNotice('Sharing not enabled yet — apply the Shared Library migration.');
-      }else{
-        setNotice(err?.message||'Could not update sharing state.');
-      }
+        ? `Shared ${res.succeededIds.length} song(s) in Shared Library.`
+        : `Removed ${res.succeededIds.length} song(s) from Shared Library.`;
+      setNotice(`${baseMsg}${skipped>0?` ${skipped} skipped (not yours).`:''}${res.failedIds.length?` ${res.failedIds.length} failed.`:''}`);
+    }else{
+      setNotice(res.errorMessage||'Could not update sharing state.');
     }
   }
 
   function requestShareSongs(ids,nextShared){
     if(!sharingSupported){
-      setNotice('Sharing not enabled yet — apply the Shared Library database migration first.');
+      setNotice("Sharing isn't set up yet.");
       return;
     }
     const targetIds=Array.isArray(ids)?ids:[ids].filter(Boolean);
@@ -3956,6 +4010,7 @@ async function publishSongToGlobal(song){
     addToast({
       message:`Moved "${song.title||song.filename}" to Recently Deleted.`,
       variant:'info',
+      ttl:6000,
       undoLabel:'Undo',
       onUndo:()=>restoreSong(song)
     });
@@ -3987,10 +4042,18 @@ async function publishSongToGlobal(song){
 
     if(error){setNotice(error.message);return}
 
+    const {removed,kept}=await removeUnreferencedStorageObjects(supabase,song,[...songs,...sharedSongs]);
+
     setSongs(v=>v.filter(s=>s.id!==song.id));
     setSharedSongs(v=>v.filter(s=>s.id!==song.id));
 
-    setNotice('Song record permanently deleted. Its stored audio file was not removed.');
+    if(kept.length>0){
+      setNotice('Song record permanently deleted. Audio file kept because another copy still uses it.');
+    }else if(removed.length>0){
+      setNotice('Song record and unreferenced audio file permanently deleted.');
+    }else{
+      setNotice('Song record permanently deleted.');
+    }
 
   }
 
@@ -4302,9 +4365,14 @@ async function publishSongToGlobal(song){
 
       setSelectionMode(true);
 
-      setSelectedSongIds(current=>current.includes(song.id)?current:[...current,song.id]);
+      setSelectedSongIds(current=>{
+        if(current instanceof Set && current.has(song.id))return current;
+        const next=new Set(current);
+        next.add(song.id);
+        return next;
+      });
 
-    },500);
+    },450);
 
   }
 
@@ -4618,6 +4686,31 @@ async function publishSongToGlobal(song){
 
   }
 
+  function clearSelection(){
+    setSelectedSongIds(new Set());
+    lastSelectedIndexRef.current=null;
+  }
+
+  function exitSelectionMode(){
+    setSelectedSongIds(new Set());
+    setSelectionMode(false);
+    setBulkPicker(null);
+    setBulkMoreOpen(false);
+    lastSelectedIndexRef.current=null;
+  }
+
+  function openBulkPicker(mode,overrideSongs=null){
+    const targetSongs=Array.isArray(overrideSongs)?overrideSongs:getSelectedVisibleSongs();
+    if(!targetSongs.length){
+      setNotice('Select at least one song first.');
+      return;
+    }
+    setBulkPickerSearch('');
+    setBulkPickerNewName('');
+    setBulkMoreOpen(false);
+    setBulkPicker({mode,songs:targetSongs});
+  }
+
   function navigateLibraryFolder(nextFolder){
     setFolder(nextFolder);
     setActivePage('library');
@@ -4626,9 +4719,7 @@ async function publishSongToGlobal(song){
     setOnlineMusicOpen(false);
     setJamOpen(false);
     setAddSongsOpen(false);
-    setSelectedSongIds([]);
-    setSelectionMode(false);
-    lastSelectedIndexRef.current=null;
+    exitSelectionMode();
     if(typeof window!=='undefined'){
       window.scrollTo({top:0,behavior:'auto'});
     }
@@ -4641,22 +4732,44 @@ async function publishSongToGlobal(song){
       const start=Math.max(0,Math.min(lastSelectedIndexRef.current,index));
       const end=Math.min(currentVisible.length-1,Math.max(lastSelectedIndexRef.current,index));
       const rangeIds=currentVisible.slice(start,end+1).map(s=>s.id);
-      setSelectedSongIds(current=>[...new Set([...current,...rangeIds])]);
+      setSelectedSongIds(current=>{
+        const next=new Set(current);
+        rangeIds.forEach(r=>next.add(r));
+        return next;
+      });
       lastSelectedIndexRef.current=index;
       return;
     }
     if(Number.isInteger(index))lastSelectedIndexRef.current=index;
-    setSelectedSongIds(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
+    setSelectedSongIds(current=>{
+      const next=new Set(current);
+      if(next.has(id))next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAllVisible(){
+    setSelectedSongIds(new Set(visible.map(song=>song.id)));
   }
 
   function toggleSelectVisible(){
     const ids=visible.map(song=>song.id);
-    const allSelected=ids.length>0&&ids.every(id=>selectedSongIds.includes(id));
-    setSelectedSongIds(current=>allSelected?current.filter(id=>!ids.includes(id)):[...new Set([...current,...ids])]);
+    const selSet=selectedSongIds instanceof Set?selectedSongIds:new Set(selectedSongIds);
+    const allSelected=ids.length>0&&ids.every(id=>selSet.has(id));
+    setSelectedSongIds(current=>{
+      const next=new Set(current);
+      if(allSelected){
+        ids.forEach(id=>next.delete(id));
+      }else{
+        ids.forEach(id=>next.add(id));
+      }
+      return next;
+    });
   }
 
   function getSelectedVisibleSongs(){
-    const selSet=new Set(selectedSongIds);
+    const selSet=selectedSongIds instanceof Set?selectedSongIds:new Set(selectedSongIds);
     return visible.filter(song=>selSet.has(song.id));
   }
 
@@ -4667,7 +4780,17 @@ async function publishSongToGlobal(song){
     preloadedRef.current=null;
     if(queued.length)setSmartQueue(queued);
     playSong(picked[0]);
+    setBulkMoreOpen(false);
     setNotice(`Playing ${picked.length} selected song(s).`);
+  }
+
+  function bulkPlayNextSelected(){
+    const picked=getSelectedVisibleSongs();
+    if(!picked.length)return;
+    const normalized=picked.map(normalizeQueueItem).filter(Boolean);
+    setSmartQueue(prev=>[...normalized,...prev]);
+    setBulkMoreOpen(false);
+    setNotice(`${normalized.length} song(s) set to play next.`);
   }
 
   function bulkAddToQueueSelected(){
@@ -4675,6 +4798,7 @@ async function publishSongToGlobal(song){
     if(!picked.length)return;
     const normalized=picked.map(normalizeQueueItem).filter(Boolean);
     setSmartQueue(prev=>[...prev,...normalized]);
+    setBulkMoreOpen(false);
     setNotice(`Added ${normalized.length} song(s) to queue.`);
   }
 
@@ -4690,6 +4814,7 @@ async function publishSongToGlobal(song){
       setNotice('Selected streaming tracks cannot be downloaded directly.');
       return;
     }
+    setBulkMoreOpen(false);
     setNotice(`Starting download for ${downloadable.length} track(s)...${skipped>0?` (${skipped} skipped)`:''}`);
     for(let i=0;i<downloadable.length;i++){
       await downloadSongFile(downloadable[i]);
@@ -4699,11 +4824,18 @@ async function publishSongToGlobal(song){
 
   async function bulkRestoreIds(ids){
     if(!ids.length)return;
+    const idSet=new Set(ids);
     const prevSongs=songs;
-    setSongs(current=>current.map(song=>ids.includes(song.id)?{...song,deleted_at:null}:song));
-    try{
-      await runSongUpdateInChunks(ids,{deleted_at:null},'Restoring songs');
-      const restoredShared=prevSongs.filter(s=>ids.includes(s.id)&&s.is_shared).map(s=>({...s,deleted_at:null,_isShared:true,_isOwner:true}));
+    setSongs(current=>current.map(song=>idSet.has(song.id)?{...song,deleted_at:null}:song));
+    const res=await runSongUpdateInChunks(ids,{deleted_at:null},'Restoring songs');
+    if(res.failedIds.length){
+      const failSet=new Set(res.failedIds);
+      const prevMap=new Map(prevSongs.map(s=>[s.id,s]));
+      setSongs(current=>current.map(s=>failSet.has(s.id)?(prevMap.get(s.id)||s):s));
+    }
+    if(res.succeededIds.length){
+      const okSet=new Set(res.succeededIds);
+      const restoredShared=prevSongs.filter(s=>okSet.has(s.id)&&s.is_shared).map(s=>({...s,deleted_at:null,_isShared:true,_isOwner:true}));
       if(restoredShared.length){
         setSharedSongs(prev=>{
           const map=new Map(prev.map(x=>[x.id,x]));
@@ -4711,10 +4843,9 @@ async function publishSongToGlobal(song){
           return Array.from(map.values());
         });
       }
-      setNotice(`${ids.length} song(s) restored.`);
-    }catch(error){
-      setSongs(prevSongs);
-      setNotice(error?.message||'Restore failed.');
+      setNotice(`${res.succeededIds.length} song(s) restored.${res.failedIds.length?` ${res.failedIds.length} failed.`:''}`);
+    }else{
+      setNotice(res.errorMessage||'Restore failed.');
     }
   }
 
@@ -4733,23 +4864,24 @@ async function publishSongToGlobal(song){
     }
 
     if(ownedIds.length){
+      const ownedSet=new Set(ownedIds);
       const prevSongs=songs;
       const prevShared=sharedSongs;
-      setSongs(current=>current.map(song=>ownedIds.includes(song.id)?{...song,favorite:nextFav}:song));
-      setSharedSongs(current=>current.map(song=>ownedIds.includes(song.id)?{...song,favorite:nextFav}:song));
-      try{
-        await runSongUpdateInChunks(ownedIds,{favorite:nextFav},nextFav?'Adding favourites':'Removing favourites');
-      }catch(error){
-        setSongs(prevSongs);
+      setSongs(current=>current.map(song=>ownedSet.has(song.id)?{...song,favorite:nextFav}:song));
+      setSharedSongs(current=>current.map(song=>ownedSet.has(song.id)?{...song,favorite:nextFav}:song));
+      const res=await runSongUpdateInChunks(ownedIds,{favorite:nextFav},nextFav?'Adding favourites':'Removing favourites');
+      if(res.failedIds.length){
+        const failSet=new Set(res.failedIds);
+        const prevMap=new Map(prevSongs.map(s=>[s.id,s]));
+        setSongs(current=>current.map(s=>failSet.has(s.id)?(prevMap.get(s.id)||s):s));
         setSharedSongs(prevShared);
-        setNotice(error?.message||'Could not update favourites.');
+        setSelectedSongIds(new Set(res.failedIds));
+        setNotice(`${res.succeededIds.length} updated, ${res.failedIds.length} failed.`);
         return;
       }
     }
 
-    setSelectedSongIds([]);
-    setSelectionMode(false);
-    lastSelectedIndexRef.current=null;
+    exitSelectionMode();
     setNotice(`${picked.length} song(s) ${nextFav?'added to Favourites':'removed from Favourites'}.`);
   }
 
@@ -4770,7 +4902,43 @@ async function publishSongToGlobal(song){
     setNotice(`Updated "${nextTitle}".`);
   }
 
-  async function bulkDeleteSelected(){
+  async function executeBulkDelete(ownedIds,skipped=0){
+    if(!ownedIds.length)return;
+    const ownedSet=new Set(ownedIds);
+    const stamp=new Date().toISOString();
+    const prevSongs=songs;
+    const prevShared=sharedSongs;
+    setSongs(current=>current.map(song=>ownedSet.has(song.id)?{...song,deleted_at:stamp}:song));
+    setSharedSongs(current=>current.filter(song=>!ownedSet.has(song.id)));
+
+    const res=await runSongUpdateInChunks(ownedIds,{deleted_at:stamp},'Moving to Recently Deleted');
+    const okSet=new Set(res.succeededIds);
+    const failSet=new Set(res.failedIds);
+    if(failSet.size>0){
+      const prevMap=new Map(prevSongs.map(s=>[s.id,s]));
+      setSongs(current=>current.map(s=>failSet.has(s.id)?(prevMap.get(s.id)||s):s));
+      setSharedSongs(prevShared.filter(s=>!okSet.has(s.id)));
+      setSelectedSongIds(new Set(res.failedIds));
+    }else{
+      exitSelectionMode();
+    }
+
+    if(current&&okSet.has(current.id)){stopAllPlayback(true)}
+    if(!res.succeededIds.length){
+      setNotice(res.errorMessage||'Delete failed.');
+      return;
+    }
+
+    addToast({
+      message:`Moved ${res.succeededIds.length} song(s) to Recently Deleted.${skipped>0?` ${skipped} skipped (not yours).`:''}${res.failedIds.length?` ${res.failedIds.length} failed.`:''}`,
+      variant:res.failedIds.length?'error':'info',
+      ttl:6000,
+      undoLabel:'Undo',
+      onUndo:()=>bulkRestoreIds(res.succeededIds)
+    });
+  }
+
+  function bulkDeleteSelected(){
     const picked=getSelectedVisibleSongs();
     if(!picked.length)return;
     const ownedIds=picked.filter(s=>isOwnedSong(s)).map(s=>s.id);
@@ -4779,34 +4947,8 @@ async function publishSongToGlobal(song){
       setNotice(skipped>0?`${skipped} skipped (not yours).`:'No owned songs selected.');
       return;
     }
-    if(!window.confirm(`Move ${ownedIds.length} song(s) to Recently Deleted? You can undo or restore them later.`))return;
-
-    const stamp=new Date().toISOString();
-    const prevSongs=songs;
-    const prevShared=sharedSongs;
-    setSongs(current=>current.map(song=>ownedIds.includes(song.id)?{...song,deleted_at:stamp}:song));
-    setSharedSongs(current=>current.filter(song=>!ownedIds.includes(song.id)));
-
-    try{
-      await runSongUpdateInChunks(ownedIds,{deleted_at:stamp},'Moving to Recently Deleted');
-    }catch(error){
-      setSongs(prevSongs);
-      setSharedSongs(prevShared);
-      setNotice(error?.message||'Delete failed.');
-      return;
-    }
-
-    if(current&&ownedIds.includes(current.id)){stopAllPlayback(true)}
-    setSelectedSongIds([]);
-    setSelectionMode(false);
-    lastSelectedIndexRef.current=null;
-
-    addToast({
-      message:`Moved ${ownedIds.length} song(s) to Recently Deleted.${skipped>0?` ${skipped} skipped (not yours).`:''}`,
-      variant:'info',
-      undoLabel:'Undo',
-      onUndo:()=>bulkRestoreIds(ownedIds)
-    });
+    setBulkMoreOpen(false);
+    setDialog({type:'confirmBulkDelete',ids:ownedIds,count:ownedIds.length,skipped});
   }
 
   async function bulkRestoreSelected(){
@@ -4814,66 +4956,225 @@ async function publishSongToGlobal(song){
     if(!ids.length)return;
     if(!window.confirm(`Restore ${ids.length} selected song(s) to your library?`))return;
     await bulkRestoreIds(ids);
-    setSelectedSongIds([]);
-    setSelectionMode(false);
-    lastSelectedIndexRef.current=null;
+    exitSelectionMode();
   }
 
   async function bulkPermanentlyDeleteSelected(){
-    const ids=getSelectedVisibleSongs().filter(s=>s.deleted_at&&isOwnedSong(s)).map(s=>s.id);
+    const targetSongs=getSelectedVisibleSongs().filter(s=>s.deleted_at&&isOwnedSong(s));
+    const ids=targetSongs.map(s=>s.id);
     if(!ids.length)return;
-    if(!window.confirm(`Permanently delete ${ids.length} selected song record(s)? The stored audio files will be kept.`))return;
+    if(!window.confirm(`Permanently delete ${ids.length} selected song record(s)? Audio files still used by copies will stay safe.`))return;
 
     const CHUNK=50;
     const prevSongs=songs;
-    setSongs(current=>current.filter(song=>!ids.includes(song.id)));
-    setSharedSongs(current=>current.filter(song=>!ids.includes(song.id)));
+    const succeededSongs=[];
+    const failedIds=[];
     setBulkProgress({done:0,total:ids.length,label:'Deleting records'});
     try{
       let done=0;
       for(let i=0;i<ids.length;i+=CHUNK){
         const slice=ids.slice(i,i+CHUNK);
         const {error}=await supabase.from('songs').delete().in('id',slice);
-        if(error)throw error;
+        if(error){
+          failedIds.push(...slice);
+        }else{
+          const sliceSet=new Set(slice);
+          succeededSongs.push(...targetSongs.filter(s=>sliceSet.has(s.id)));
+        }
         done+=slice.length;
         setBulkProgress({done,total:ids.length,label:'Deleting records'});
       }
-      setSelectedSongIds([]);
-      setSelectionMode(false);
-      lastSelectedIndexRef.current=null;
-      setNotice(`${ids.length} song record(s) permanently deleted. Stored audio files were kept.`);
-    }catch(error){
-      setSongs(prevSongs);
-      setNotice(error?.message||'Permanent delete failed.');
+      if(succeededSongs.length>0){
+        const okSet=new Set(succeededSongs.map(s=>s.id));
+        const nextSongs=prevSongs.filter(song=>!okSet.has(song.id));
+        await removeUnreferencedStorageObjects(supabase,succeededSongs,[...prevSongs,...sharedSongs]);
+        setSongs(nextSongs);
+        setSharedSongs(curr=>curr.filter(song=>!okSet.has(song.id)));
+      }
+      if(failedIds.length){
+        setSelectedSongIds(new Set(failedIds));
+        setNotice(`${succeededSongs.length} deleted, ${failedIds.length} failed.`);
+      }else{
+        exitSelectionMode();
+        setNotice(`${succeededSongs.length} song record(s) permanently deleted.`);
+      }
     }finally{
       setBulkProgress(null);
     }
   }
 
+  async function bulkCopySongsToFolder(sourceSongs,folderId,folderLabel=''){
+    const rawList=(Array.isArray(sourceSongs)?sourceSongs:[]).filter(Boolean);
+    if(!rawList.length||!session?.user?.id)return;
+    const normalizedFolder=folderId||null;
+    const targetName=folderLabel||(normalizedFolder?(folders.find(f=>f.id===normalizedFolder)?.name||'folder'):'My Library');
+
+    const copyable=rawList.filter(s=>s.storage_path && !/^https?:\/\//i.test(String(s.storage_path)) && getTrackSource(s)==='personal');
+    const uncopyable=rawList.length-copyable.length;
+    if(!copyable.length){
+      setNotice('Only uploaded cloud library tracks can be copied by reference to folders.');
+      return;
+    }
+
+    const existingPaths=new Set(
+      songs
+        .filter(s=>!s.deleted_at&&(s.folder_id||null)===normalizedFolder&&s.storage_path)
+        .map(s=>s.storage_path)
+    );
+    const seenBatchPaths=new Set();
+    const toCopy=[];
+    let alreadyCount=0;
+    for(const s of copyable){
+      if(existingPaths.has(s.storage_path)||seenBatchPaths.has(s.storage_path)){
+        alreadyCount++;
+      }else{
+        seenBatchPaths.add(s.storage_path);
+        toCopy.push(s);
+      }
+    }
+
+    if(!toCopy.length){
+      setNotice(`${alreadyCount} already in "${targetName}".`);
+      setBulkPicker(null);
+      return;
+    }
+
+    const CHUNK=50;
+    const createdRows=[];
+    const failedSourceIds=[];
+    let done=0;
+    let firstErr='';
+    setBulkPicker(null);
+    setBulkProgress({done:0,total:toCopy.length,label:'Copying songs'});
+
+    try{
+      for(let i=0;i<toCopy.length;i+=CHUNK){
+        const slice=toCopy.slice(i,i+CHUNK);
+        const rows=slice.map(s=>({
+          id:crypto.randomUUID(),
+          user_id:session.user.id,
+          title:s.title||s.filename||'Untitled',
+          artist:s.artist||null,
+          album:s.album||null,
+          filename:s.filename||null,
+          duration:Number(s.duration)||0,
+          folder_id:normalizedFolder,
+          storage_path:s.storage_path,
+          fingerprint:s.fingerprint||null,
+          notes:s.notes||null,
+          lyrics:s.lyrics||null,
+          favorite:false,
+          play_count:0,
+          is_shared:false
+        }));
+        const {data,error}=await supabase.from('songs').insert(rows).select();
+        if(error){
+          failedSourceIds.push(...slice.map(s=>s.id));
+          if(!firstErr)firstErr=error.message||'Copy failed';
+        }else{
+          const inserted=Array.isArray(data)&&data.length?data:rows;
+          createdRows.push(...inserted);
+        }
+        done+=slice.length;
+        setBulkProgress({done,total:toCopy.length,label:'Copying songs'});
+      }
+    }finally{
+      setBulkProgress(null);
+    }
+
+    if(createdRows.length>0){
+      setSongs(prev=>[...createdRows,...prev]);
+    }
+    if(failedSourceIds.length>0){
+      setSelectedSongIds(new Set(failedSourceIds));
+    }else if(selectionMode){
+      exitSelectionMode();
+    }
+
+    if(!createdRows.length){
+      setNotice(firstErr||'Could not copy selected songs.');
+      return;
+    }
+
+    const createdIds=createdRows.map(r=>r.id);
+    const parts=[`${createdRows.length} copied to "${targetName}"`];
+    if(alreadyCount>0)parts.push(`${alreadyCount} already there`);
+    if(uncopyable>0)parts.push(`${uncopyable} skipped`);
+    if(failedSourceIds.length>0)parts.push(`${failedSourceIds.length} failed`);
+
+    addToast({
+      message:parts.join(', ')+'.',
+      variant:failedSourceIds.length?'error':'success',
+      ttl:6000,
+      undoLabel:'Undo',
+      onUndo:async()=>{
+        for(let i=0;i<createdIds.length;i+=50){
+          await supabase.from('songs').delete().in('id',createdIds.slice(i,i+50));
+        }
+        const rmSet=new Set(createdIds);
+        setSongs(prev=>prev.filter(s=>!rmSet.has(s.id)));
+        setNotice('Copy undone.');
+      }
+    });
+  }
+
   async function bulkMoveIds(rawIds,folderId,folderLabel=''){
     const picked=rawIds.map(id=>visible.find(s=>s.id===id)||songs.find(s=>s.id===id)).filter(Boolean);
-    const ownedIds=picked.filter(s=>isOwnedSong(s)).map(s=>s.id);
+    const owned=picked.filter(s=>isOwnedSong(s));
+    const ownedIds=owned.map(s=>s.id);
     const skipped=picked.length-ownedIds.length;
     if(!ownedIds.length){
       setNotice(skipped>0?`${skipped} skipped (not yours).`:'No owned songs selected.');
       return;
     }
+    const prevFolderById=new Map(owned.map(s=>[s.id,s.folder_id||null]));
+    const ownedSet=new Set(ownedIds);
     const prevSongs=songs;
-    setSongs(current=>current.map(song=>ownedIds.includes(song.id)?{...song,folder_id:folderId||null}:song));
-    try{
-      await runSongUpdateInChunks(ownedIds,{folder_id:folderId||null},'Moving songs');
-      setSelectedSongIds([]);
-      setSelectionMode(false);
-      lastSelectedIndexRef.current=null;
-      const targetName=folderLabel||(folderId?(folders.find(f=>f.id===folderId)?.name||'folder'):'Unfiled');
-      const msg=folderId
-        ? `${ownedIds.length} song(s) moved to "${targetName}".`
-        : `${ownedIds.length} song(s) removed from folder.`;
-      setNotice(skipped>0?`${msg} ${skipped} skipped (not yours).`:msg);
-    }catch(error){
-      setSongs(prevSongs);
-      setNotice(error?.message||'Move failed.');
+    setSongs(current=>current.map(song=>ownedSet.has(song.id)?{...song,folder_id:folderId||null}:song));
+    const res=await runSongUpdateInChunks(ownedIds,{folder_id:folderId||null},'Moving songs');
+
+    if(res.failedIds.length){
+      const failSet=new Set(res.failedIds);
+      const prevMap=new Map(prevSongs.map(s=>[s.id,s]));
+      setSongs(current=>current.map(s=>failSet.has(s.id)?(prevMap.get(s.id)||s):s));
+      setSelectedSongIds(new Set(res.failedIds));
+    }else{
+      exitSelectionMode();
     }
+
+    if(!res.succeededIds.length){
+      setNotice(res.errorMessage||'Move failed.');
+      return;
+    }
+
+    const targetName=folderLabel||(folderId?(folders.find(f=>f.id===folderId)?.name||'folder'):'Unfiled');
+    const baseMsg=folderId
+      ? `${res.succeededIds.length} moved to "${targetName}"`
+      : `${res.succeededIds.length} removed from folder`;
+    const suffix=`${skipped>0?` · ${skipped} skipped (not yours)`:''}${res.failedIds.length?` · ${res.failedIds.length} failed`:''}`;
+    const movedSnapshot=res.succeededIds.map(id=>({id,prevFolder:prevFolderById.get(id)||null}));
+
+    addToast({
+      message:`${baseMsg}${suffix}.`,
+      variant:res.failedIds.length?'error':'info',
+      ttl:6000,
+      undoLabel:'Undo',
+      onUndo:async()=>{
+        const groups=new Map();
+        movedSnapshot.forEach(({id,prevFolder})=>{
+          const key=prevFolder||'__NULL__';
+          if(!groups.has(key))groups.set(key,[]);
+          groups.get(key).push(id);
+        });
+        for(const [key,groupIds] of groups.entries()){
+          const restoreFid=key==='__NULL__'?null:key;
+          await runSongUpdateInChunks(groupIds,{folder_id:restoreFid},'Undoing move');
+          const gSet=new Set(groupIds);
+          setSongs(curr=>curr.map(s=>gSet.has(s.id)?{...s,folder_id:restoreFid}:s));
+        }
+        setNotice('Move undone.');
+      }
+    });
   }
 
   async function bulkMoveSelected(folderId){
@@ -4882,13 +5183,17 @@ async function publishSongToGlobal(song){
     await bulkMoveIds(ids,folderId);
   }
 
-  async function bulkAddSelectedToPlaylist(playlist){
-    const picked=getSelectedVisibleSongs();
+  async function bulkAddSelectedToPlaylist(playlist,overrideSongs=null){
+    const picked=Array.isArray(overrideSongs)?overrideSongs:getSelectedVisibleSongs();
     if(!picked.length)return;
     const personalIds=picked.filter(s=>isOwnedSong(s)).map(s=>s.id);
     const sharedIds=picked.filter(s=>!isOwnedSong(s)).map(s=>s.id);
-    const nextPersonal=[...new Set([...(Array.isArray(playlist.song_ids)?playlist.song_ids:[]),...personalIds])];
-    const nextShared=[...new Set([...(Array.isArray(playlist.shared_song_ids)?playlist.shared_song_ids:[]),...sharedIds])];
+    const existingP=new Set(Array.isArray(playlist.song_ids)?playlist.song_ids:[]);
+    const existingS=new Set(Array.isArray(playlist.shared_song_ids)?playlist.shared_song_ids:[]);
+    const addedCount=personalIds.filter(id=>!existingP.has(id)).length+sharedIds.filter(id=>!existingS.has(id)).length;
+    const alreadyCount=picked.length-addedCount;
+    const nextPersonal=[...new Set([...existingP,...personalIds])];
+    const nextShared=[...new Set([...existingS,...sharedIds])];
 
     const {error}=await supabase.from('playlists').update({
       song_ids:nextPersonal,
@@ -4897,10 +5202,9 @@ async function publishSongToGlobal(song){
 
     if(error){setNotice(error.message);return}
     setPlaylists(current=>current.map(item=>item.id===playlist.id?{...item,song_ids:nextPersonal,shared_song_ids:nextShared}:item));
-    setSelectedSongIds([]);
-    setSelectionMode(false);
-    lastSelectedIndexRef.current=null;
-    setNotice(`${picked.length} song(s) added to "${playlist.name}".`);
+    setBulkPicker(null);
+    if(selectionMode)exitSelectionMode();
+    setNotice(addedCount>0?`${addedCount} added to "${playlist.name}"${alreadyCount>0?`, ${alreadyCount} already there`:''}.`:`${alreadyCount} already in "${playlist.name}".`);
   }
 
   async function bulkRemoveFromActivePlaylist(){
@@ -4919,13 +5223,12 @@ async function publishSongToGlobal(song){
 
     if(error){setNotice(error.message);return;}
     setPlaylists(current=>current.map(item=>item.id===activePlaylist.id?{...item,song_ids:nextPersonal,shared_song_ids:nextShared}:item));
-    setSelectedSongIds([]);
-    setSelectionMode(false);
-    lastSelectedIndexRef.current=null;
+    exitSelectionMode();
 
     addToast({
       message:`Removed ${pickedIds.size} song(s) from "${activePlaylist.name}".`,
       variant:'info',
+      ttl:6000,
       undoLabel:'Undo',
       onUndo:async()=>{
         const {error:undoErr}=await supabase.from('playlists').update({song_ids:prevPersonal,shared_song_ids:prevShared}).eq('id',activePlaylist.id);
@@ -5376,6 +5679,8 @@ const heading=folder==='shared'?'Shared Library'
     jamOpen,
     queueOpen,
     mobileNavOpen,
+    bulkPicker,
+    bulkMoreOpen,
     selectionMode,
     selectedSongIds,
     togglePlayPause,
@@ -5839,7 +6144,7 @@ const heading=folder==='shared'?'Shared Library'
         );
         return (
           <div className={`layout ${prefs.sidebarCollapsed?'is-sidebar-collapsed':''}`}>
-            {isMobileDrawerViewport&&typeof document!=='undefined'&&createPortal(
+            {isMobileDrawerViewport&&typeof document!=='undefined'&&document.body&&createPortal(
               <>
                 {mobileNavOpen&&<div className="im-drawer-backdrop" onClick={()=>setMobileNavOpen(false)} aria-hidden="true"/>}
                 {sidebarNode}
@@ -6123,11 +6428,12 @@ const heading=folder==='shared'?'Shared Library'
                   type="button"
                   className={`im-btn ${selectionMode?'im-btn-primary':''}`}
                   onClick={()=>{
-                    lastSelectedIndexRef.current=null;
-                    setSelectionMode(v=>{
-                      if(v)setSelectedSongIds([]);
-                      return !v;
-                    });
+                    if(selectionMode){
+                      exitSelectionMode();
+                    }else{
+                      lastSelectedIndexRef.current=null;
+                      setSelectionMode(true);
+                    }
                   }}
                 >
                   {selectionMode?'Done selecting':'Select songs'}
@@ -6151,7 +6457,7 @@ const heading=folder==='shared'?'Shared Library'
                 <label className="im-select-all">
                   <input
                     type="checkbox"
-                    checked={visible.length>0&&visible.every(song=>selectedSongIds.includes(song.id))}
+                    checked={visible.length>0&&visible.every(song=>selectedSongIds.has(song.id))}
                     onChange={toggleSelectVisible}
                   />
                   <span>Select all ({visible.length})</span>
@@ -6161,87 +6467,65 @@ const heading=folder==='shared'?'Shared Library'
             </div>
           )}
 
-          {selectionMode&&selectedSongIds.filter(id=>visible.some(song=>song.id===id)).length>0&&(()=>{
+          {selectionMode&&(()=>{
             const selSongs=getSelectedVisibleSongs();
             const selIds=selSongs.map(s=>s.id);
+            const hasSelection=selSongs.length>0;
             const ownedSel=selSongs.filter(s=>isOwnedSong(s));
             const ownedIds=ownedSel.map(s=>s.id);
-            const allFaved=selSongs.length>0&&selSongs.every(s=>isSongFavouritedByUser(s,sharedFavIds));
-            const anyUnsharedOwned=ownedSel.some(s=>!s.is_shared);
-            const anySharedOwned=ownedSel.some(s=>s.is_shared);
+            const allFaved=hasSelection&&selSongs.every(s=>isSongFavouritedByUser(s,sharedFavIds));
             return (
-              <div className="im-bulk-bar-floating im-glass" role="toolbar" aria-label="Bulk actions">
-                <span className="im-selected-count">
-                  {bulkProgress?`${bulkProgress.label}: ${bulkProgress.done}/${bulkProgress.total}`:`${selSongs.length} selected`}
-                </span>
-                {folder==='trash'?(
-                  <>
-                    <button type="button" onClick={bulkRestoreSelected} disabled={!!bulkProgress}><RotateCcw size={14}/> Restore</button>
-                    <button type="button" className="im-bulk-delete" onClick={bulkPermanentlyDeleteSelected} disabled={!!bulkProgress}><Trash2 size={14}/> Delete Forever</button>
-                  </>
-                ):(
-                  <>
-                    <button type="button" onClick={bulkPlaySelected} disabled={!!bulkProgress}><Play size={14}/> Play</button>
-                    <button type="button" onClick={bulkAddToQueueSelected} disabled={!!bulkProgress}><ListPlus size={14}/> Queue</button>
-                    <button type="button" onClick={bulkFavoriteSelected} disabled={!!bulkProgress}>
-                      <Heart size={14} fill={allFaved?'currentColor':'none'}/> {allFaved?'Unfavourite':'Favourite'}
+              <div className="im-bulk-bar-floating im-glass" role="toolbar" aria-label="Bulk selection actions">
+                <div className="im-bulk-bar-top">
+                  <div className="im-bulk-bar-top-left">
+                    <span className="im-selected-count">
+                      {bulkProgress?`${bulkProgress.label}: ${bulkProgress.done}/${bulkProgress.total}`:`${selSongs.length} selected`}
+                    </span>
+                  </div>
+                  <div className="im-bulk-bar-top-actions">
+                    <button type="button" onClick={selectAllVisible} disabled={!!bulkProgress||visible.length===0}>Select all</button>
+                    <button type="button" onClick={clearSelection} disabled={!!bulkProgress||!hasSelection}>Clear</button>
+                    <button type="button" className="im-bulk-close-btn" aria-label="Exit select mode" onClick={exitSelectionMode}>
+                      <X size={16}/>
                     </button>
-                    <select
-                      aria-label="Move selected songs to folder"
-                      value=""
-                      disabled={!!bulkProgress}
-                      onChange={e=>{
-                        const val=e.target.value;
-                        if(val==='__NEW_FOLDER__'){
-                          if(!ownedIds.length){
-                            setNotice(`${selSongs.length} skipped (not yours).`);
+                  </div>
+                </div>
+                <div className="im-bulk-actions-scroll">
+                  {folder==='trash'?(
+                    <>
+                      <button type="button" onClick={bulkRestoreSelected} disabled={!!bulkProgress||!hasSelection}><RotateCcw size={15}/><span>Restore</span></button>
+                      <button type="button" className="im-bulk-delete" onClick={bulkPermanentlyDeleteSelected} disabled={!!bulkProgress||!hasSelection}><Trash2 size={15}/><span>Delete Forever</span></button>
+                    </>
+                  ):(
+                    <>
+                      <button type="button" onClick={()=>openBulkPicker('playlist')} disabled={!!bulkProgress||!hasSelection}><ListPlus size={15}/><span>Add to playlist</span></button>
+                      <button type="button" onClick={()=>openBulkPicker('copyFolder')} disabled={!!bulkProgress||!hasSelection}><Copy size={15}/><span>Copy to folder</span></button>
+                      <button type="button" onClick={()=>openBulkPicker('moveFolder')} disabled={!!bulkProgress||!hasSelection||!ownedIds.length}><FolderInput size={15}/><span>Move to folder</span></button>
+                      <button
+                        type="button"
+                        className={!sharingSupported?'is-disabled':''}
+                        aria-disabled={!sharingSupported}
+                        onClick={()=>{
+                          if(!sharingSupported){
+                            setNotice("Sharing isn't set up yet.");
                             return;
                           }
-                          setDialog({type:'folder',isPublic:true,pendingBulkMoveIds:ownedIds});
-                          setDialogText('');
-                        }else if(val==='__UNFILED__')bulkMoveSelected(null);
-                        else if(val)bulkMoveSelected(val);
-                      }}
-                    >
-                      <option value="" disabled>Move to Folder...</option>
-                      <option value="__UNFILED__">Unfiled (Main Library)</option>
-                      {folders.filter(isMyFolder).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-                      <option value="__NEW_FOLDER__">+ New folder...</option>
-                    </select>
-                    {folder.startsWith('folder:')&&ownedIds.length>0&&(
-                      <button type="button" onClick={()=>bulkMoveSelected(null)} disabled={!!bulkProgress}><FolderInput size={14}/> Remove from Folder</button>
-                    )}
-                    <select
-                      aria-label="Add selected songs to playlist"
-                      value=""
-                      disabled={!!bulkProgress}
-                      onChange={e=>{
-                        const val=e.target.value;
-                        const pl=playlists.find(p=>p.id===val);
-                        if(pl)bulkAddSelectedToPlaylist(pl);
-                      }}
-                    >
-                      <option value="" disabled>Add to Playlist...</option>
-                      {playlists.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                    {folder.startsWith('playlist:')&&(
-                      <button type="button" onClick={bulkRemoveFromActivePlaylist} disabled={!!bulkProgress}><X size={14}/> Remove from Playlist</button>
-                    )}
-                    {sharingSupported&&ownedIds.length>0&&(
-                      <>
-                        {anyUnsharedOwned&&(
-                          <button type="button" onClick={()=>requestShareSongs(selIds,true)} disabled={!!bulkProgress}><Share2 size={14}/> Share</button>
-                        )}
-                        {anySharedOwned&&(
-                          <button type="button" onClick={()=>requestShareSongs(selIds,false)} disabled={!!bulkProgress}><Lock size={14}/> Make Private</button>
-                        )}
-                      </>
-                    )}
-                    <button type="button" onClick={bulkDownloadSelected} disabled={!!bulkProgress}><Download size={14}/> Download</button>
-                    <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected} disabled={!!bulkProgress}><Trash2 size={14}/> Delete</button>
-                  </>
-                )}
-                <button type="button" onClick={()=>{setSelectedSongIds([]);setSelectionMode(false);lastSelectedIndexRef.current=null;}}>Cancel</button>
+                          requestShareSongs(selIds,true);
+                        }}
+                        disabled={!!bulkProgress||!hasSelection}
+                      >
+                        <Share2 size={15}/><span>Copy to Shared</span>
+                      </button>
+                      <button type="button" onClick={bulkPlayNextSelected} disabled={!!bulkProgress||!hasSelection}><ListStart size={15}/><span>Play next</span></button>
+                      <button type="button" onClick={bulkAddToQueueSelected} disabled={!!bulkProgress||!hasSelection}><ListMusic size={15}/><span>Queue</span></button>
+                      <button type="button" onClick={bulkFavoriteSelected} disabled={!!bulkProgress||!hasSelection}>
+                        <Heart size={15} fill={allFaved?'currentColor':'none'}/><span>{allFaved?'Unlike':'Like'}</span>
+                      </button>
+                      <button type="button" className="im-bulk-delete" onClick={bulkDeleteSelected} disabled={!!bulkProgress||!hasSelection}><Trash2 size={15}/><span>Delete</span></button>
+                      <button type="button" onClick={()=>setBulkMoreOpen(true)} disabled={!!bulkProgress||!hasSelection}><MoreHorizontal size={15}/><span>More</span></button>
+                    </>
+                  )}
+                </div>
               </div>
             );
           })()}
@@ -6313,11 +6597,11 @@ const heading=folder==='shared'?'Shared Library'
                   isPlaying={playing}
                   isTrash={folder==='trash'}
                   showFolderLabel={folder==='all'}
-                  showOwnerBadge={folder==='shared'||s._isOwner===false||Boolean(s.is_shared)}
+                  showOwnerBadge={folder==='shared'||s._isOwner===false}
                   isFavourited={isSongFavouritedByUser(s,sharedFavIds)}
                   folderName={folders.find(f=>f.id===s.folder_id)?.name||'Unfiled'}
                   selectionMode={selectionMode}
-                  isSelected={selectedSongIds.includes(s.id)}
+                  isSelected={selectedSongIds.has(s.id)}
                   isEditingInline={editingSongId===s.id}
                   onToggleSelect={toggleSongSelection}
                   onPlay={playSong}
@@ -6908,7 +7192,9 @@ const heading=folder==='shared'?'Shared Library'
             />
             <span>Share my new uploads with everyone</span>
           </label>
-          {!sharingSupported&&<small className="im-shared-disabled-note">Sharing not enabled yet (migration pending).</small>}
+          {sharingSupported
+            ? <small className="im-shared-disabled-note">Shared Library is active. Your songs stay private until you enable this or copy songs to Shared.</small>
+            : <small className="im-shared-disabled-note">Sharing isn&apos;t set up yet (apply the SQL migration to enable it).</small>}
           <div className="transition-controls">
             <button
               type="button"
@@ -7181,12 +7467,22 @@ const heading=folder==='shared'?'Shared Library'
           </>}
 
           {dialog.type==='confirmShare'&&<>
-            <h3>Share with everyone?</h3>
-            <p className="im-modal-sub">Anyone signed in to Isai Mazhai can see &amp; play {dialog.ownedCount===1?'this track':`these ${dialog.ownedCount} track(s)`} in Shared Library.</p>
+            <h3>Copy to Shared folder?</h3>
+            <p className="im-modal-sub">These {dialog.ownedCount===1?'1 song':`${dialog.ownedCount} songs`} will be visible to other users of the app.</p>
             {dialog.skipped>0&&<p className="im-shared-disabled-note">{dialog.skipped} selected song(s) were uploaded by others and will be skipped.</p>}
             <div className="modal-buttons">
               <button type="button" onClick={()=>setDialog(null)}>Cancel</button>
-              <button type="button" className="primary" onClick={()=>{const ids=dialog.ids;setDialog(null);executeShareSongs(ids,true);}}>Share now</button>
+              <button type="button" className="primary" onClick={()=>{const ids=dialog.ids;setDialog(null);executeShareSongs(ids,true);}}>Share</button>
+            </div>
+          </>}
+
+          {dialog.type==='confirmBulkDelete'&&<>
+            <h3>Move {dialog.count===1?'1 song':`${dialog.count} songs`} to trash?</h3>
+            <p className="im-modal-sub">You can restore deleted songs anytime from Recently Deleted (or tap Undo for 6 seconds).</p>
+            {dialog.skipped>0&&<p className="im-shared-disabled-note">{dialog.skipped} selected song(s) belong to other users and will be skipped.</p>}
+            <div className="modal-buttons">
+              <button type="button" onClick={()=>setDialog(null)}>Cancel</button>
+              <button type="button" className="danger-action" onClick={()=>{const ids=dialog.ids;const sk=dialog.skipped||0;setDialog(null);executeBulkDelete(ids,sk);}}>Delete {dialog.count===1?'song':`${dialog.count} songs`}</button>
             </div>
           </>}
 
@@ -7215,6 +7511,151 @@ const heading=folder==='shared'?'Shared Library'
         </div>
 
       </div>}
+
+      {bulkPicker&&(()=>{
+        const mode=bulkPicker.mode;
+        const picked=Array.isArray(bulkPicker.songs)?bulkPicker.songs:[];
+        const q=bulkPickerSearch.trim().toLowerCase();
+        const isPlaylist=mode==='playlist';
+        const isCopy=mode==='copyFolder';
+        const title=isPlaylist?'Add to playlist':(isCopy?'Copy to folder':'Move to folder');
+        const items=isPlaylist
+          ? playlists.filter(pl=>!q||String(pl.name||'').toLowerCase().includes(q))
+          : [
+              {id:null,name:'My Library (No folder)',count:songs.filter(s=>!s.deleted_at&&!s.folder_id).length},
+              ...folders.map(f=>({id:f.id,name:f.name,count:songs.filter(s=>!s.deleted_at&&s.folder_id===f.id).length}))
+            ].filter(f=>!q||String(f.name||'').toLowerCase().includes(q));
+
+        async function handleCreateAndApply(e){
+          e.preventDefault();
+          const name=bulkPickerNewName.trim();
+          if(!name||!session?.user?.id||!supabase)return;
+          setBulkPickerNewName('');
+          if(isPlaylist){
+            const {data,error}=await supabase.from('playlists').insert({user_id:session.user.id,name,song_ids:[]}).select().single();
+            if(error){setNotice(error.message);return;}
+            if(data){
+              setPlaylists(prev=>[data,...prev]);
+              await bulkAddSelectedToPlaylist(data,picked);
+            }
+          }else{
+            const {data,error}=await supabase.from('folders').insert({user_id:session.user.id,name,is_public:false}).select().single();
+            if(error){setNotice(error.message);return;}
+            if(data){
+              setFolders(prev=>[...prev,data]);
+              if(isCopy){
+                await bulkCopySongsToFolder(picked,data.id,data.name||name);
+              }else{
+                await bulkMoveIds(picked.filter(s=>isOwnedSong(s)).map(s=>s.id),data.id,data.name||name);
+              }
+            }
+          }
+        }
+
+        return (
+          <div className="im-addto-backdrop" onClick={()=>setBulkPicker(null)}>
+            <div className="im-addto" role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
+              <div className="im-addto-head">
+                <div>
+                  <b>{title}</b>
+                  <small>{picked.length} {picked.length===1?'song':'songs'} selected{isCopy?' · references shared storage (no duplicate upload)':''}</small>
+                </div>
+                <button type="button" onClick={()=>setBulkPicker(null)}>Cancel</button>
+              </div>
+              <input
+                className="im-addto-search"
+                type="search"
+                placeholder={isPlaylist?'Filter playlists...':'Filter folders...'}
+                value={bulkPickerSearch}
+                onChange={e=>setBulkPickerSearch(e.target.value)}
+              />
+              <form className="im-addto-create" onSubmit={handleCreateAndApply}>
+                <input
+                  type="text"
+                  placeholder={isPlaylist?'New playlist name...':'New folder name...'}
+                  value={bulkPickerNewName}
+                  onChange={e=>setBulkPickerNewName(e.target.value)}
+                />
+                <button type="submit" disabled={!bulkPickerNewName.trim()}>
+                  <Plus size={14}/> {isPlaylist?'Create & Add':(isCopy?'Create & Copy':'Create & Move')}
+                </button>
+              </form>
+              <div className="im-addto-list">
+                {items.length===0&&<p className="im-modal-sub" style={{padding:'12px 8px'}}>No matching {isPlaylist?'playlists':'folders'} found.</p>}
+                {items.map(it=>{
+                  const itemCount=isPlaylist?((it.song_ids?.length||0)+(it.shared_song_ids?.length||0)):(it.count||0);
+                  return (
+                    <button
+                      type="button"
+                      key={it.id||'root'}
+                      className="im-addto-row"
+                      onClick={()=>{
+                        if(isPlaylist)bulkAddSelectedToPlaylist(it,picked);
+                        else if(isCopy)bulkCopySongsToFolder(picked,it.id,it.name);
+                        else bulkMoveIds(picked.filter(s=>isOwnedSong(s)).map(s=>s.id),it.id,it.name);
+                      }}
+                    >
+                      <span className="im-addto-ico">{isPlaylist?<ListPlus size={18}/>:<Folder size={18}/>}</span>
+                      <span className="im-addto-text">
+                        <b>{it.name}</b>
+                        <small>{itemCount} {itemCount===1?'song':'songs'}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {bulkMoreOpen&&(()=>{
+        const picked=getSelectedVisibleSongs();
+        const owned=picked.filter(s=>isOwnedSong(s));
+        const hasSharedOwned=owned.some(s=>s.is_shared);
+        const inUserFolder=folder&&!['all','fav','recent','top','trash','shared','global'].includes(folder);
+        return (
+          <div className="im-addto-backdrop" onClick={()=>setBulkMoreOpen(false)}>
+            <div className="im-addto" role="dialog" aria-modal="true" aria-label="More bulk actions" onClick={e=>e.stopPropagation()}>
+              <div className="im-addto-head">
+                <div>
+                  <b>More actions</b>
+                  <small>{picked.length} selected</small>
+                </div>
+                <button type="button" onClick={()=>setBulkMoreOpen(false)}>Done</button>
+              </div>
+              <div className="im-addto-list">
+                <button type="button" className="im-addto-row" onClick={bulkPlaySelected}>
+                  <span className="im-addto-ico"><Play size={18}/></span>
+                  <span className="im-addto-text"><b>Play selected</b><small>Replace Up Next with selection</small></span>
+                </button>
+                {inUserFolder&&owned.length>0&&(
+                  <button type="button" className="im-addto-row" onClick={()=>{setBulkMoreOpen(false);bulkMoveIds(owned.map(s=>s.id),null,'My Library');}}>
+                    <span className="im-addto-ico"><FolderMinus size={18}/></span>
+                    <span className="im-addto-text"><b>Remove from folder</b><small>Keep in My Library root</small></span>
+                  </button>
+                )}
+                {activePlaylist&&(
+                  <button type="button" className="im-addto-row" onClick={bulkRemoveFromActivePlaylist}>
+                    <span className="im-addto-ico"><Trash2 size={18}/></span>
+                    <span className="im-addto-text"><b>Remove from "{activePlaylist.name}"</b><small>Keep audio files in your library</small></span>
+                  </button>
+                )}
+                {hasSharedOwned&&sharingSupported&&(
+                  <button type="button" className="im-addto-row" onClick={()=>{setBulkMoreOpen(false);requestShareSongs(owned.filter(s=>s.is_shared).map(s=>s.id),false);}}>
+                    <span className="im-addto-ico"><Lock size={18}/></span>
+                    <span className="im-addto-text"><b>Remove from shared</b><small>Make selected shared tracks private</small></span>
+                  </button>
+                )}
+                <button type="button" className="im-addto-row" onClick={bulkDownloadSelected}>
+                  <span className="im-addto-ico"><Download size={18}/></span>
+                  <span className="im-addto-text"><b>Download tracks</b><small>Save copies to this device</small></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <PlayerErrorBoundary onReset={()=>setNowPlayingOpen(false)}>
         <LazyErrorBoundary>
@@ -7311,13 +7752,33 @@ const heading=folder==='shared'?'Shared Library'
                 View Artist "{s.artist}"
               </button>}
               {isPersonal&&isOwned&&<button type="button" role="menuitem" onClick={()=>{closeContextMenu();openAddTo(s,'folder')}}>
-                Add to Folder
+                Move to Folder
+              </button>}
+              {isPersonal&&isOwned&&s.storage_path&&<button type="button" role="menuitem" onClick={()=>{closeContextMenu();openBulkPicker('copyFolder',[s])}}>
+                Copy to folder
+              </button>}
+              {isPersonal&&!isOwned&&s.storage_path&&<button type="button" role="menuitem" onClick={()=>{closeContextMenu();openBulkPicker('copyFolder',[s])}}>
+                Copy to my library
+              </button>}
+              {isPersonal&&isOwned&&<button
+                type="button"
+                role="menuitem"
+                className={!sharingSupported?'is-disabled':''}
+                aria-disabled={!sharingSupported}
+                title={!sharingSupported?"Sharing isn't set up yet":undefined}
+                onClick={()=>{
+                  closeContextMenu();
+                  if(!sharingSupported){
+                    setNotice("Sharing isn't set up yet.");
+                    return;
+                  }
+                  requestShareSongs([s.id],!s.is_shared);
+                }}
+              >
+                {s.is_shared?'Remove from shared':(!sharingSupported?"Copy to Shared folder (not set up)":'Copy to Shared folder')}
               </button>}
               {isPersonal&&isOwned&&<button type="button" role="menuitem" onClick={()=>{closeContextMenu();openSongEdit(s)}}>
                 Edit Details &amp; Lyrics
-              </button>}
-              {isPersonal&&isOwned&&sharingSupported&&<button type="button" role="menuitem" onClick={()=>{closeContextMenu();requestShareSongs([s.id],!s.is_shared)}}>
-                {s.is_shared?'Make Private':'Share with Everyone'}
               </button>}
               {isPersonal&&<button type="button" role="menuitem" onClick={()=>{closeContextMenu();cacheSongForOffline(s)}}>
                 {offlineIds.includes(s.id)?'Cached Offline':'Save Offline'}

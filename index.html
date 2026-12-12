@@ -6,12 +6,44 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="theme-color" content="#0B0E1D" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<style>
+  html,body{margin:0;min-height:100%;background:#0B0E1D;color:#F4F5FF;font-family:'DM Sans','Noto Sans Tamil',-apple-system,BlinkMacSystemFont,sans-serif}
+  .im-boot-shell{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#0B0E1D}
+  .im-boot-mark{width:64px;height:64px;border-radius:18px;box-shadow:0 16px 36px rgba(99,82,255,.35)}
+  .im-boot-title{font-size:18px;font-weight:700;color:#F4F5FF}
+  .im-boot-msg{color:#B2B8D6;font-size:13px;line-height:1.45;max-width:300px;word-break:break-word}
+  .im-boot-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(320px,100%);margin-top:6px}
+  .im-boot-btn{width:100%;min-height:44px;padding:10px 12px;border-radius:12px;border:0;background:#6352FF;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .im-boot-btn-secondary{background:#1A2140;border:1px solid rgba(255,255,255,.18);color:#F4F5FF}
+</style>
 <!-- ISAI-HEAD-END -->
-</head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script>
+</head><body><div id="root"><div class="im-boot-shell"><img class="im-boot-mark" src="/favicon.svg" alt="Isai Mazhai" width="64" height="64"/><strong class="im-boot-title">Isai Mazhai</strong><small class="im-boot-msg">Loading your music cloud...</small></div></div><script>
+window.__imBooted=false;
+window.__imClearAndReload=function(){
+  try{if(navigator.serviceWorker){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});}}catch(e){}
+  try{if(window.caches){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).finally(function(){location.reload();});}else{location.reload();}}catch(e){location.reload();}
+};
+window.addEventListener('error',function(ev){
+  if(window.__imBooted)return;
+  var msg=ev&&(ev.message||'Startup failed');
+  var r=document.getElementById('root');
+  if(r&&!/im-boot-btn/.test(r.innerHTML)){
+    r.innerHTML='<div class="im-boot-shell"><img class="im-boot-mark" src="/favicon.svg" alt="" width="64" height="64"/><strong class="im-boot-title">Something went wrong</strong><small class="im-boot-msg">'+(msg||'Please reload to fetch the latest version.')+'</small><div class="im-boot-actions"><button class="im-boot-btn" type="button" onclick="location.reload()">Reload App</button><button class="im-boot-btn im-boot-btn-secondary" type="button" onclick="window.__imClearAndReload()">Clear Cache</button></div></div>';
+  }
+});
+setTimeout(function(){
+  if(window.__imBooted)return;
+  var r=document.getElementById('root');
+  if(r&&!/im-boot-btn/.test(r.innerHTML)){
+    r.innerHTML='<div class="im-boot-shell"><img class="im-boot-mark" src="/favicon.svg" alt="" width="64" height="64"/><strong class="im-boot-title">Taking longer than expected</strong><small class="im-boot-msg">Tap below to reload or clear cached files.</small><div class="im-boot-actions"><button class="im-boot-btn" type="button" onclick="location.reload()">Reload App</button><button class="im-boot-btn im-boot-btn-secondary" type="button" onclick="window.__imClearAndReload()">Clear Cache</button></div></div>';
+  }
+},6500);
+</script><script type="module" src="/src/main.jsx"></script>
 </body></html>

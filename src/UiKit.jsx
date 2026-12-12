@@ -366,15 +366,9 @@ export function EmptyState({ icon, title, description, actions = [], compact = f
 
 export function BrandLogo({ size = 34, playing = false, animated = false, className = '' }) {
   const uid = useId().replace(/:/g, '');
-  const baseId = `im3dBase-${uid}`;
-  const glowAId = `im3dGlowA-${uid}`;
-  const glowBId = `im3dGlowB-${uid}`;
-  const rimId = `im3dRim-${uid}`;
-  const glassId = `im3dGlass-${uid}`;
-  const pearlId = `im3dPearl-${uid}`;
-  const dropId = `im3dDrop-${uid}`;
-  const shadowId = `im3dDropSh-${uid}`;
-  const radius = Math.max(9, Math.round(size * 0.28));
+  const bgId = `imBg-${uid}`;
+  const cyanId = `imCyan-${uid}`;
+  const radius = Math.max(9, Math.round(size * 0.25));
 
   return (
     <span
@@ -382,74 +376,31 @@ export function BrandLogo({ size = 34, playing = false, animated = false, classN
       style={{ width: size, height: size, borderRadius: radius }}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 128 128" width={size} height={size} fill="none" className="im-brand-svg">
+      <svg viewBox="0 0 64 64" width={size} height={size} fill="none" className="im-brand-svg">
         <defs>
-          <radialGradient id={baseId} cx="32%" cy="22%" r="86%">
-            <stop offset="0%" stopColor="#4F46E5" />
-            <stop offset="42%" stopColor="#221952" />
-            <stop offset="78%" stopColor="#131538" />
-            <stop offset="100%" stopColor="#0B0E1D" />
-          </radialGradient>
-          <radialGradient id={glowAId} cx="78%" cy="82%" r="58%">
-            <stop offset="0%" stopColor="#EC4899" stopOpacity="0.58" />
-            <stop offset="55%" stopColor="#8B5CF6" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={glowBId} cx="22%" cy="22%" r="54%">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.48" />
-            <stop offset="60%" stopColor="#6352FF" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#6352FF" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={rimId} x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.62)" />
-            <stop offset="40%" stopColor="rgba(165,180,252,0.22)" />
-            <stop offset="100%" stopColor="rgba(99,82,255,0.42)" />
+          <linearGradient id={bgId} x1="6" y1="58" x2="58" y2="6" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#0B0E1D" />
+            <stop offset="52%" stopColor="#27206A" />
+            <stop offset="100%" stopColor="#6352FF" />
           </linearGradient>
-          <linearGradient id={glassId} x1="64" y1="10" x2="64" y2="66" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.34)" />
-            <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+          <linearGradient id={cyanId} x1="46" y1="29" x2="46" y2="46" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#7DD3FC" />
+            <stop offset="100%" stopColor="#22D3EE" />
           </linearGradient>
-          <linearGradient id={pearlId} x1="42" y1="24" x2="90" y2="98" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="55%" stopColor="#EEF2FF" />
-            <stop offset="100%" stopColor="#A5B4FC" />
-          </linearGradient>
-          <radialGradient id={dropId} cx="36%" cy="32%" r="68%">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="45%" stopColor="#BAE6FD" />
-            <stop offset="85%" stopColor="#6352FF" />
-            <stop offset="100%" stopColor="#4338CA" />
-          </radialGradient>
-          <filter id={shadowId} x="-18%" y="-18%" width="140%" height="144%">
-            <feDropShadow dx="0" dy="3.5" stdDeviation="2.8" floodColor="#08061A" floodOpacity="0.65" />
-          </filter>
         </defs>
-
-        <rect x="4" y="4" width="120" height="120" rx="30" fill={`url(#${baseId})`} />
-        <rect x="4" y="4" width="120" height="120" rx="30" fill={`url(#${glowAId})`} />
-        <rect x="4" y="4" width="120" height="120" rx="30" fill={`url(#${glowBId})`} />
-        <path d="M8 34C8 17.431 21.431 4 38 4H90C106.569 4 120 17.431 120 34V44C98 57 30 57 8 44V34Z" fill={`url(#${glassId})`} />
-        <rect x="5.5" y="5.5" width="117" height="117" rx="28.5" stroke={`url(#${rimId})`} strokeWidth="2.2" />
-
-        <circle className="im-logo-3d-ring" cx="64" cy="66" r="38" stroke="rgba(255,255,255,0.1)" strokeWidth="1.6" />
-        <circle className="im-logo-3d-ring" cx="64" cy="66" r="27" stroke="rgba(56,189,248,0.18)" strokeWidth="1.4" strokeDasharray="6 5" />
-
-        <g filter={`url(#${shadowId})`} className="im-logo-3d-emblem">
+        <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${bgId})`} />
+        <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" />
+        <g className="im-logo-3d-emblem">
           <path
-            d="M60.5 76.5V30.5C60.5 26.8 63.6 24.1 67.3 24.8C78.2 26.8 88 32.1 93.4 38.2C95.2 40.3 94.6 43.4 92.1 44.7C90.2 45.7 87.9 45.2 86.2 43.7C82.4 40.4 76.4 37.3 71 36.2V76.5C71 80.2 68 83 65.8 83C62.8 83 60.5 80.4 60.5 76.5Z"
-            fill={`url(#${pearlId})`}
+            d="M29 41.5V16.5C29 14.8 30.6 13.6 32.3 14.1C38.4 15.8 43.4 18.8 46.6 22C47.7 23.1 47.4 25.1 45.9 25.8C44.8 26.3 43.5 26 42.5 25.1C40 23.1 37.1 21.5 34.4 20.8V41.5Z"
+            fill="#FFFFFF"
           />
-          <path
-            d="M55.2 62.5C64.4 62.5 71 68.7 71 77.6C71 87.6 62.6 94.8 51.8 94.8C41.2 94.8 34 88.2 34 79.4C34 70.1 42.6 62.5 55.2 62.5Z"
-            fill={`url(#${pearlId})`}
-          />
-          <ellipse cx="47" cy="73.5" rx="7.2" ry="4.2" transform="rotate(-24 47 73.5)" fill="rgba(255,255,255,0.72)" />
+          <circle cx="25.5" cy="42.5" r="8.5" fill="#FFFFFF" />
           <g className="im-logo-3d-drop">
             <path
-              d="M87.5 53C87.5 53 77.5 65.4 77.5 72.6C77.5 78.2 82 82.6 87.5 82.6C93 82.6 97.5 78.2 97.5 72.6C97.5 65.4 87.5 53 87.5 53Z"
-              fill={`url(#${dropId})`}
+              d="M44.5 29.5C44.5 29.5 39 36.2 39 40C39 43 41.5 45.5 44.5 45.5C47.5 45.5 50 43 50 40C50 36.2 44.5 29.5 44.5 29.5Z"
+              fill={`url(#${cyanId})`}
             />
-            <ellipse cx="84.4" cy="70.2" rx="2.3" ry="4.4" transform="rotate(-14 84.4 70.2)" fill="rgba(255,255,255,0.78)" />
           </g>
         </g>
       </svg>

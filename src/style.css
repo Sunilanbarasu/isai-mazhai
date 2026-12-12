@@ -5982,41 +5982,133 @@ aside.sidebar .im-add-songs-nav:hover {
   margin-left: auto;
 }
 
+.song.is-selected-row {
+  border-color: var(--accent) !important;
+  background: rgba(99, 82, 255, 0.14) !important;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .im-bulk-bar-floating {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--player-h, 76px) + 14px);
+  bottom: calc(var(--player-h, 0px) + var(--nav-h, 0px) + var(--safe-bottom, 0px) + 12px);
   transform: translateX(-50%);
-  z-index: 90;
+  z-index: 95;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  padding: 10px 14px;
-  border-radius: 999px;
+  padding: 10px 12px;
+  border-radius: 16px;
   border: 1px solid var(--border-strong);
+  background: var(--glass-bg-strong);
   box-shadow: var(--shadow-lg), var(--inner-highlight);
+  width: min(760px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   animation: imPageEnter 0.18s ease both;
 }
 
-.im-bulk-bar-floating button,
-.im-bulk-bar-floating select {
-  padding: 7px 12px;
+.im-bulk-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.im-bulk-bar-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.im-bulk-bar-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.im-bulk-actions-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+
+.im-bulk-actions-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.im-bulk-bar-floating button {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.im-bulk-bar-floating button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.im-bulk-bar-floating .im-bulk-close-btn {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 10px;
 }
 
 .im-bulk-bar-floating .im-bulk-delete {
-  border-color: rgba(248, 113, 113, 0.35);
+  border-color: rgba(248, 113, 113, 0.4);
   color: var(--danger);
+}
+
+.im-addto-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.im-addto-create input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.im-addto-create button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .im-owner-pill {
@@ -6111,17 +6203,23 @@ aside.sidebar .im-add-songs-nav:hover {
   .im-bulk-bar-floating {
     left: 8px;
     right: 8px;
+    width: auto !important;
     transform: none;
     max-width: none;
-    bottom: calc(var(--player-h, 64px) + var(--nav-h, 60px) + env(safe-area-inset-bottom) + 8px);
+    bottom: calc(var(--player-h, 0px) + var(--nav-h, 64px) + env(safe-area-inset-bottom) + 8px);
     border-radius: var(--r-md);
-    padding: 12px;
-    justify-content: flex-start;
+    padding: 10px 12px;
   }
-  .im-bulk-bar-floating button,
-  .im-bulk-bar-floating select {
+  .im-bulk-bar-floating button:not(.im-bulk-close-btn) {
+    height: 44px;
     min-height: 44px;
-    padding: 8px 14px;
+    padding: 0 12px;
+  }
+  .im-bulk-bar-floating .im-bulk-close-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
   }
   .im-row-hover-btn {
     opacity: 1;
